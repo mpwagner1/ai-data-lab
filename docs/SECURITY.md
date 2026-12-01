@@ -37,7 +37,10 @@
   `government_id`, `financial`, `other`. Nothing else.
 - Untagged columns are assumed non-PII, so tag when in doubt.
 - Real PII never goes into tests or fixtures. Use synthetic values.
-- The Azure test container holds synthetic files only. Real data never goes there, or into the repo.
+- The Azure test container holds synthetic files, plus the public sample datasets allowed by the
+  next rule. No other real data goes there, and real data never goes into the repo.
+- Public sample datasets whose license allows this use may be stored in the Azure test container.
+  They are never committed to the repo.
 - Gold models drop or mask PII columns unless a documented need exists.
 
 ## MCP servers and agent access
