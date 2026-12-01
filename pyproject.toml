@@ -11,6 +11,7 @@ dependencies = [
     "duckdb>=2.0.0",
     "fastexcel>=0.21.0",
     "polars>=2.1.0",
+    "pyarrow>=26.0.1",
     "pyyaml>=6.0.3",
 ]
 

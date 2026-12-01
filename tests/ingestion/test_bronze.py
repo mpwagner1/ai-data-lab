@@ -7,6 +7,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from ingestion import bronze, raw_zone
 from ingestion.bronze import IngestResult, ingest_csv, main, read_bronze
@@ -31,6 +32,22 @@ def test_writes_metadata_columns_and_uncast_values(tmp_path: Path) -> None:
     assert frame["amount"].to_list() == ["1e3", "007.50", "0"]
     assert frame["code"].to_list() == ["A1", "B2", None]
     assert set(frame["_file_hash"]) == {result.file_hash}
+
+
+def test_read_bronze_converts_to_polars_dataframe(tmp_path: Path) -> None:
+    source_file = tmp_path / "widgets.csv"
+    source_file.write_text("id,label\n001,alpha\n002,\n", encoding="utf-8")
+    lake = tmp_path / "lake"
+    ingest_csv(source_file, "widgets", lake, run_at=RUN_AT)
+
+    frame = read_bronze("widgets", lake).pl()  # DuckDB needs pyarrow for this
+
+    assert isinstance(frame, pl.DataFrame)
+    assert all(column in frame.columns for column in BRONZE_META_COLUMNS)
+    assert_frame_equal(
+        frame.select("id", "label").sort("id"),
+        pl.DataFrame({"id": ["001", "002"], "label": ["alpha", None]}),
+    )
 
 
 def test_path_and_name_follow_layout(tmp_path: Path) -> None:
