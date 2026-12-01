@@ -37,6 +37,17 @@ These replace the matching assumptions and task 0 above and below.
 - The dataset description names no formal license, and no Kaggle page link was provided
   (`docs/slices/superstore.md`).
 
+## Proposed duplicate rule (approved only when the contract PR is merged)
+Replaces "keep the newest row for each business key": the profile showed that `Order ID` with
+`Product ID` is not unique.
+
+- Each `superstore` file is a complete snapshot. Silver is built from the latest load of the source
+  only. No rows are matched across loads.
+- The key is `row_id`, unique within one snapshot only.
+- Repeated order and product pairs are kept and counted as a quality warning.
+- Known gaps: a latest load with zero rows is invisible in bronze rows, and a partial file would
+  replace the full set.
+
 ## Tasks
 | # | Task | Agent | Model | Acceptance criteria | Depends on |
 |---|------|-------|-------|---------------------|------------|

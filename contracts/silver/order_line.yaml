@@ -1,0 +1,303 @@
+# Silver contract: order_line (see docs/DATA_MODELING.md and docs/SECURITY.md).
+# Public repo: column names, rules, counts and shapes only. Never add a value from the dataset.
+table: order_line
+description: One row per order line, typed and cleaned from the latest load of one bronze source.
+grain: one order line in one snapshot
+owner: repository owner
+
+lineage:
+  source: superstore
+  layer: bronze
+  upstream: >-
+    Superstore, a public sample dataset from Kaggle with no formal license named
+    (docs/slices/superstore.md). One Excel workbook with one sheet.
+  trace: _file_name and _file_hash are carried through, so every row traces to its file.
+
+key:
+  columns: [row_id]
+  unique_within: one snapshot
+  notes: >-
+    row_id records the position of a row in the file. The same order line may get another row_id
+    in a later file, so row_id must not be used to match rows across loads or kept as a foreign
+    key beyond one build. order_id with product_id is not unique and is not a key.
+
+load:
+  file_meaning: Each file is a complete snapshot.
+  selection: >-
+    Silver is built from the latest load of the source only: the bronze rows with the greatest
+    _ingested_at across the whole source. No rows are matched or merged across loads. Silver (and
+    its quarantine table) is rebuilt in full on each run.
+  run_checks:
+    # A failed run check fails the run: nothing is written and the previous output stays.
+    - id: one_snapshot_in_latest_load
+      definition: The latest load holds exactly one distinct (_file_hash, _sheet_name) pair.
+      threshold: any other count fails the run
+      enforced_in: silver build
+  timestamps:
+    timezone: UTC
+    notes: >-
+      Every timestamp is UTC. Bronze writes _ingested_at in UTC, but DuckDB .pl() returns it in
+      the session time zone (issue 172). The silver build sets the DuckDB TimeZone to UTC or
+      converts explicitly, and a test covers it.
+  known_gaps:
+    - >-
+      A latest load with zero rows leaves no bronze rows, so it is invisible here: silver is built
+      from the load before it.
+    - >-
+      A partial file is taken as a complete snapshot and replaces the full set. There is no row
+      count check against the previous load.
+    - >-
+      A file with wrong or missing column headers (for example a wrong header_row) sends every row
+      to quarantine and leaves silver empty.
+    - >-
+      "Latest" means loaded last, not newest data. A forced reload of an older file makes it the
+      latest. A file with the same bytes as one already loaded is skipped, so going back to an
+      earlier snapshot needs a forced reload.
+    - >-
+      A new file that bronze holds as pending or fails to load leaves silver on the load before it.
+    - Source columns not listed below are not carried into silver and are not reported.
+
+cleaning:
+  trim: >-
+    Leading and trailing Unicode whitespace is removed from every source column before any rule is
+    checked. Nothing else is changed: no case, spelling or character set changes.
+
+pii_note: >-
+  The table holds personal data, and every row can be linked to a customer. Silver and quarantine
+  output stays in the local lake (git-ignored). Values from columns tagged pii never reach logs,
+  tests, fixtures, docs or examples; tests use made-up values. Gold drops or masks these columns
+  unless a documented need exists.
+
+columns:
+  - name: row_id
+    source_name: Row ID
+    type: int
+    nullable: false
+    pii: false
+    description: Position of the line in the source file. The key within one snapshot.
+  - name: order_id
+    source_name: Order ID
+    type: string
+    nullable: false
+    pii: true
+    pii_type: other
+    description: Order identifier. Links the line to one customer.
+  - name: order_date
+    source_name: Order Date
+    type: date
+    nullable: false
+    pii: false
+    description: Date of the order.
+  - name: ship_date
+    source_name: Ship Date
+    type: date
+    nullable: false
+    pii: false
+    description: Date the line was shipped.
+  - name: ship_mode
+    source_name: Ship Mode
+    type: string
+    nullable: false
+    pii: false
+    description: Shipping class.
+  - name: customer_id
+    source_name: Customer ID
+    type: string
+    nullable: false
+    pii: true
+    pii_type: other
+    description: >-
+      Customer identifier. Its first character matches the first letter of the customer name on
+      every profiled row, so it is partly derived from the name.
+  - name: customer_name
+    source_name: Customer Name
+    type: string
+    nullable: false
+    pii: true
+    pii_type: name
+    description: Name of the customer.
+  - name: segment
+    source_name: Segment
+    type: string
+    nullable: false
+    pii: true
+    pii_type: other
+    description: Customer segment. Describes the customer.
+  - name: country
+    source_name: Country
+    type: string
+    nullable: false
+    pii: true
+    pii_type: address
+    description: Country part of the line's location.
+  - name: city
+    source_name: City
+    type: string
+    nullable: false
+    pii: true
+    pii_type: address
+    description: City part of the line's location.
+  - name: state
+    source_name: State
+    type: string
+    nullable: false
+    pii: true
+    pii_type: address
+    description: State part of the line's location.
+  - name: postal_code
+    source_name: Postal Code
+    type: string
+    nullable: false
+    pii: true
+    pii_type: address
+    description: >-
+      Postal code. An identifier, never a number: kept as text with its leading zeros. Four-digit
+      values are not padded.
+  - name: region
+    source_name: Region
+    type: string
+    nullable: false
+    pii: true
+    pii_type: address
+    description: Sales region of the line's location.
+  - name: product_id
+    source_name: Product ID
+    type: string
+    nullable: false
+    pii: false
+    description: Product identifier.
+  - name: category
+    source_name: Category
+    type: string
+    nullable: false
+    pii: false
+    description: Product category.
+  - name: sub_category
+    source_name: Sub-Category
+    type: string
+    nullable: false
+    pii: false
+    description: Product sub-category.
+  - name: product_name
+    source_name: Product Name
+    type: string
+    nullable: false
+    pii: false
+    description: Product name, trimmed. May hold non-ASCII characters.
+  - name: sales
+    source_name: Sales
+    type: decimal(18,4)
+    nullable: false
+    pii: false
+    description: Sales amount of the line. The source names no currency.
+  - name: quantity
+    source_name: Quantity
+    type: int
+    nullable: false
+    pii: false
+    description: Units on the line.
+  - name: discount
+    source_name: Discount
+    type: decimal(5,4)
+    nullable: false
+    pii: false
+    description: Discount as a fraction from 0 to 1.
+  - name: profit
+    source_name: Profit
+    type: decimal(18,4)
+    nullable: false
+    pii: false
+    description: Profit of the line. May be negative.
+  - name: _file_name
+    source_name: _file_name
+    type: string
+    nullable: false
+    pii: false
+    description: Landing file name, carried from bronze.
+  - name: _file_hash
+    source_name: _file_hash
+    type: string
+    nullable: false
+    pii: false
+    description: SHA-256 of the source file, carried from bronze.
+
+quality:
+  enforced_in: silver build (src/silver, not yet written)
+
+  quarantine:
+    # Threshold for every rule: no tolerance, each failing row is quarantined. A row goes to
+    # silver or to quarantine, never both and never neither. A row keeps every rule it fails.
+    # No share of quarantined rows fails the run.
+    rules:
+      - id: missing_value
+        columns: all
+        definition: The value is null, empty after trimming, or its source column is absent.
+      - id: invalid_integer
+        columns: [row_id, quantity]
+        definition: The text is not digits only, or does not fit a 64-bit signed integer.
+      - id: integer_below_one
+        columns: [row_id, quantity]
+        definition: The parsed integer is less than 1.
+      - id: invalid_date
+        columns: [order_date, ship_date]
+        definition: >-
+          The text is not shaped YYYY-MM-DD 00:00:00 or is not a real date. A time other than
+          midnight fails.
+      - id: ship_before_order
+        columns: [order_date, ship_date]
+        definition: ship_date is earlier than order_date.
+      - id: invalid_decimal
+        columns: [sales, discount, profit]
+        definition: >-
+          The text is not a plain decimal number (optional minus sign, digits, optional point and
+          digits). Exponent notation fails.
+      - id: decimal_out_of_type
+        columns: [sales, discount, profit]
+        definition: >-
+          More than 4 decimal places, or more whole digits than the type holds. Values are never
+          rounded or cut to fit.
+      - id: negative_sales
+        columns: [sales]
+        definition: The parsed value is less than 0.
+      - id: discount_out_of_range
+        columns: [discount]
+        definition: The parsed value is less than 0 or greater than 1.
+      - id: duplicate_row_id
+        columns: [row_id]
+        definition: >-
+          The same parsed row_id appears on more than one row of the latest load. Every such row
+          is quarantined; none is picked as the winner.
+
+    table:
+      location: lake/quarantine
+      columns: >-
+        The 21 source columns as bronze text (untrimmed, under their silver names), then
+        _file_name, _file_hash, _ingested_at (timestamp_utc), _row_number (int), _sheet_name and
+        quarantine_reasons (list of strings, each rule_id:column).
+      pii: >-
+        Each source column carries the same pii tag and pii_type as the column of the same name
+        above. A reason never holds a value.
+
+  warnings:
+    # Counted over the rows written to silver. Rows are kept unchanged apart from trimming.
+    # Threshold for every warning: report when the count is above 0; never fail the run.
+    # "Last profile" is the count seen on 2026-12-01, for comparison; it is not a limit.
+    - id: repeated_order_product
+      definition: Rows minus distinct (order_id, product_id) pairs. All the rows are kept.
+      last_profile: 8
+    - id: value_trimmed
+      definition: Rows where trimming changed the value, counted per column.
+      last_profile: 16 (product_name only)
+    - id: postal_code_not_five_digits
+      definition: Rows where postal_code is not exactly five digits.
+      last_profile: 438
+    - id: product_id_with_several_names
+      definition: Distinct product_id values that have more than one product_name after trimming.
+      last_profile: 32
+
+  reconciliation:
+    definition: Rows in the latest load equal rows in silver plus rows in quarantine.
+    threshold: any difference fails the run and publishes nothing
+    notes: No row is removed as a duplicate. Rows from older loads are not counted.
+
+  logging: Log counts per rule id and column, file names, hashes and durations. Never values.
