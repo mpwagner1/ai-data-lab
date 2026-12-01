@@ -36,8 +36,9 @@
 - Allowed `pii_type` values: `name`, `email`, `phone`, `address`, `dob`,
   `government_id`, `financial`, `other`. Nothing else.
 - Untagged columns are assumed non-PII, so tag when in doubt.
-- Real PII never goes into tests or fixtures. Use synthetic values.
-- The Azure test container holds synthetic files only. Real data never goes there, or into the repo.
+- Real PII never goes into the repo, tests or fixtures. Use synthetic values.
+- The owner decides what data goes into the Azure test container. Nothing from an employer or
+  client goes there. Data from the container is never committed to the repo.
 - Gold models drop or mask PII columns unless a documented need exists.
 
 ## MCP servers and agent access

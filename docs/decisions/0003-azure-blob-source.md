@@ -4,6 +4,7 @@ Date: 2026-11-15
 Status: Accepted (approved by the owner 2026-11-17). Plan: `docs/plans/2026-11-13-azure-blob-source.md`.
 Amended 2026-11-17: after the security review (issue 116) the code was tightened and this ADR now matches it. The owner approved the credential and total-cap decisions on 2026-11-17. Changes: `AzureCliCredential` only; a 2 GiB total cap; more than 100 blobs stages the first 100 and counts one extra failure; extra rejected names (a `.tmp` suffix compared case-insensitively, a backslash, a lone `.`); names must start with the prefix; container and account names are checked against Azure naming rules; the `azure` library logger is held at WARNING; the final summary is a log event.
 Clarified 2026-11-17 (owner): a total-cap overrun while a blob is streaming counts two failures (the blob, then the extra failure for the stop), as the code does.
+Amended 2026-12-01 (owner): what the test container may hold. The owner decides what data goes into the Azure test container. Nothing from an employer or client goes there. Data from the container is never committed to the repo. This replaces the earlier limit to synthetic files, and the passages below now match it.
 
 ## Context
 
@@ -60,7 +61,7 @@ decision only covers getting files in.
 - **Dependencies.** `azure-storage-blob` and `azure-identity`, added with `uv add` and committed in
   `uv.lock`.
 - **Tests use a fake client.** No test touches the network or a real account (`docs/TESTING.md`). The
-  real container is used only for a manual smoke test with synthetic files.
+  real container is used only in manual runs.
 
 ## Consequences
 
@@ -69,8 +70,9 @@ decision only covers getting files in.
   extra storage, and it keeps ingestion reproducible when the container changes.
 - Ingestion needs two commands, stage then bronze. A later wrapper can join them.
 - A blob whose content changes under the same name is refused locally, not silently re-ingested.
-- The owner must keep the role read-only and the container free of real data. Only synthetic test files
-  go there. Nothing real from any employer or client is ever stored or read.
+- The owner must keep the role read-only. The owner decides what data goes into the Azure test
+  container. Nothing from an employer or client goes there. Data from the container is never committed
+  to the repo.
 
 ## Not built
 
