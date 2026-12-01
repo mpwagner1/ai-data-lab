@@ -31,9 +31,11 @@ These replace the matching assumptions and task 0 above and below.
 - Source `orders` is four made-up daily CSV files. It is kept for a later slice.
 - Finding: bronze cannot read Apple Numbers files. A `.numbers` file was opened as a zip archive
   and every part was held as `no_reader` in a dry run. An Excel export replaced it.
-- Public sample data whose license allows it may be stored in the Azure test container. It is never
-  committed. Task 1 records this in `docs/SECURITY.md` and adds `.env.example`.
-- The license text or Kaggle page is still to be recorded.
+- The owner decides what data goes into the Azure test container. Nothing from an employer or
+  client goes there. Data from the container is never committed to the repo. Task 1 records this in
+  `docs/SECURITY.md` and ADR 0003, and adds `.env.example`.
+- The dataset description names no formal license, and no Kaggle page link was provided
+  (`docs/slices/superstore.md`).
 
 ## Tasks
 | # | Task | Agent | Model | Acceptance criteria | Depends on |

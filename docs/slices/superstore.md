@@ -13,13 +13,14 @@ Profiled on 2026-12-01. Plan: [2026-12-01-superstore-silver-slice.md](../plans/2
 ## Source and license
 
 - **Dataset:** Superstore, a public sample dataset from Kaggle.
-- **Kaggle page:** not yet recorded.
-- **License:** not yet recorded.
+- **Kaggle page:** no page link was provided.
+- **License:** no formal license is named. The dataset description says the uploader does not own
+  the data, found it on the Tableau website, credits the original authors, and offers it for
+  educational purposes only.
 - **How it arrived:** staged from the Azure test container into `data/landing/superstore/` with
   `ingestion.azure_stage` (see the plan). `data/` is git-ignored, so the file is never committed.
 
-[SECURITY.md](../SECURITY.md) allows a public sample dataset in the Azure test container only if
-its license allows that use. Until the license is recorded, that has not been checked.
+What may go into the container is the owner's decision ([SECURITY.md](../SECURITY.md)).
 
 ## File format
 
@@ -88,8 +89,10 @@ value is only spaces.
 
 Two text details matter for silver:
 
-- `Product Name` has 16 values with a space or other whitespace at the start or end.
-- Some values use characters outside plain ASCII: 89 in `Customer Name`, 278 in `Product Name`.
+- `Product Name` has a space or other whitespace at the start or end on 16 rows (3 distinct
+  values).
+- Some values use characters outside plain ASCII: 89 rows in `Customer Name` (6 distinct values)
+  and 278 rows in `Product Name` (59 distinct values).
 
 ## Which columns identify a row
 
@@ -126,8 +129,8 @@ file stays in the raw zone.
 ### Dates
 
 `Order Date` and `Ship Date` are stored as 5-digit day numbers with Excel's built-in short date
-format. Bronze holds them as text shaped `9999-99-99 99:99:99`. All 9994 values in each column
-have the time `00:00:00`, which the source cells did not spell out.
+format. Bronze holds them as text shaped `9999-99-99 99:99:99`. All 9994 rows have the time
+`00:00:00` in both columns, which the source cells did not spell out.
 
 ### Numbers
 
@@ -148,7 +151,7 @@ Other shapes:
 
 - No value uses exponent notation.
 - Whole numbers have no `.0` ending.
-- `Profit` has 1871 negative values.
+- `Profit` is negative on 1871 rows.
 
 ### Postal codes
 
@@ -162,8 +165,8 @@ Other shapes:
 
 - The reader did not change them: all 9983 number cells have the same characters in bronze, and the
   11 text cells keep their leading zero.
-- The 438 four-digit values were already four digits in the workbook. A likely explanation is that
-  a leading zero was lost before the file reached bronze, but this has not been confirmed.
+- The 438 rows with a four-digit code already had four digits in the workbook. A likely explanation
+  is that a leading zero was lost before the file reached bronze, but this has not been confirmed.
 - Silver should treat the column as text and decide on purpose whether to pad four-digit values.
 
 ## Apple Numbers files cannot be read

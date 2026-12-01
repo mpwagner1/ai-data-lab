@@ -73,6 +73,9 @@ Each code task: one issue, one branch `agent/<issue>-<slug>`, one PR; the owner 
 
 - **Real data stays out.** Only synthetic or made-up files go in the test container. No employer,
   client or business data, ever.
+  Updated 2026-12-01: this limit on the container was replaced. The owner decides what data goes into
+  the Azure test container. Nothing from an employer or client goes there. Data from the container is
+  never committed to the repo (ADR 0003, amendment of 2026-12-01).
 - **Blast radius.** The role is read-only and scoped to one container, so the code cannot change
   or delete anything in the storage account even by mistake.
 - **Public repo.** No names, endpoints, tokens or connection strings in code, tests, fixtures,
