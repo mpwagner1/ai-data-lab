@@ -104,9 +104,10 @@ them (section 5).
 
 **Reruns and `--force`.** A rerun over the same folder writes nothing and logs `bronze_skip` for
 each loaded file. With `--force` a loaded file is written again as a new bronze file and the earlier
-one stays. The rows are duplicated on purpose; silver dedupes on `_file_hash`. The raw zone is not
-copied again. `--force` only ignores the fact that a usable bronze entry exists. The entry checks
-still run: with an unusable raw or bronze entry the file fails and nothing is written.
+one stays. The rows are duplicated on purpose; silver reads only the latest load, so the earlier
+copy is not used and no row is removed as a duplicate. The raw zone is not copied again. `--force`
+only ignores the fact that a usable bronze entry exists. The entry checks still run: with an
+unusable raw or bronze entry the file fails and nothing is written.
 
 ## 3. How to run it
 
@@ -424,13 +425,15 @@ config message can echo config text.
 
 - **One writer per source at a time.** Two concurrent runs can both pass the skip check and write
   the same file, so its rows appear twice. Each write uses its own temp file and nothing is
-  overwritten, and silver dedupes on `_file_hash`, but bronze does not prevent it (ADR 0001). If
-  both try to publish the same raw copy, one of them fails that file for that run.
+  overwritten, and silver's row-position check (`row_position_unique_in_latest_load`) fails the
+  run if the copies share a load time, but bronze does not prevent it (ADR 0001). If both try to
+  publish the same raw copy, one of them fails that file for that run.
 - **Local filesystem with hard links.** The no-replace publish uses `os.link`, so the lake's
   filesystem must support hard links, with no fallback. Azure Blob Storage has no `os.link`; a move
   there needs a conditional create (an upload with `If-None-Match: *`, or `overwrite=False` in the
   Azure SDK). That is not built.
-- **A forced reload duplicates that file's rows by design.** Silver dedupes on `_file_hash`.
+- **A forced reload duplicates that file's rows by design.** Silver reads only the latest load and
+  removes no row as a duplicate.
 - **What the entry checks cover.** Only entries for files that are in landing during a run (or
   `--pending`) are checked. The bronze check reads the Parquet footer, not the data pages, so damage
   inside the data is not detected. It does not check that the footer's rows match the raw bytes.
@@ -631,7 +634,8 @@ Details of each change are in [`plans/log.md`](plans/log.md).
 ## 12. What comes next
 
 - **Silver** is not built. It will read bronze, cast each column to the type in
-  `contracts/silver/<table>.yaml`, quarantine rows that fail, dedupe on `_file_hash`, and carry
-  `_file_name` and `_file_hash` through for lineage. `contracts/silver/` has no contracts yet.
+  `contracts/silver/<table>.yaml`, quarantine rows that cannot be loaded, build from the latest
+  load only (no dedupe across loads), and carry `_file_name` and `_file_hash` through for lineage.
+  The first contract is `contracts/silver/order_line.yaml`.
 - **Fixed-width** is the planned next reader, configured with column positions. It needs a spec
   from the customer; until a reader exists, fixed-width files are held as `no_reader`.

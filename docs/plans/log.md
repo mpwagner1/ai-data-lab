@@ -197,3 +197,10 @@
 | 2026-11-28 | court #32 | grayson, damian | Sonnet | AB#44: court PR 33 aligns agent instructions with the trust policy. Round 1 FAIL, fixed; PASS at d38e930. Merged. |
 | 2026-11-28 | court #24, #26 | lucius, grayson, damian | Sonnet | Court PRs 25 and 27 updated with main; PASS at their new heads. Merged. |
 | 2026-11-28 | n/a | Alfred | n/a | Only court PR 29 (draft) and project-starter PR 4 remain open from the session. These rows were added late, in one batch, not at each dispatch. |
+| 2026-12-01 | #170 | grayson | Sonnet | PR 175: Superstore loaded into bronze and profiled. `.env.example` refused by a read deny rule; the owner created it. |
+| 2026-12-01 | #170 | damian | Sonnet | PR 175 round 1: spec PASS, quality FAIL (storage rule against ADR 0003; license not recorded). |
+| 2026-12-01 | #176 | grayson | Sonnet | PR 177: pyarrow added. One `gh api` call to list inline PR comments was denied and not retried. |
+| 2026-12-01 | #176 | damian | Sonnet | PR 177 PASS at 37fc4a8. Merged. |
+| 2026-12-01 | #170 | grayson | Sonnet | PR 175 review fixes. One `git grep` naming an env-style file was denied and not retried. |
+| 2026-12-01 | #170 | damian | Sonnet | PR 175 round 2 PASS at f2a81a3. Merged. These rows were added in one batch, not at each dispatch. |
+| 2026-12-01 | #171 | gordon | Sonnet | Silver contract for order lines written (PR 178). Review round 1 failed (one High, two Medium, one Low); review round 2 failed on stale dedupe wording in docs and a review-loop gap. This third pass (docs wording, review loop, line wrap) was approved by the owner. |
