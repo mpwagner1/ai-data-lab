@@ -204,3 +204,6 @@
 | 2026-12-01 | #170 | grayson | Sonnet | PR 175 review fixes. One `git grep` naming an env-style file was denied and not retried. |
 | 2026-12-01 | #170 | damian | Sonnet | PR 175 round 2 PASS at f2a81a3. Merged. These rows were added in one batch, not at each dispatch. |
 | 2026-12-01 | #171 | gordon | Sonnet | Silver contract for order lines written (PR 178). Review round 1 failed (one High, two Medium, one Low); review round 2 failed on stale dedupe wording in docs and a review-loop gap. This third pass (docs wording, review loop, line wrap) was approved by the owner. |
+| 2026-12-02 | #171 | damian | Sonnet | PR 178 round 3: quality PASS at 1add227, one Low wording item. CI did not start on the next commit (a GitHub Actions incident). |
+| 2026-12-02 | #171 | gordon | Sonnet | One-line wording fix (b0031c1). Merged by the owner after CI went green; damian did not re-review that one sentence. |
+| 2026-12-02 | n/a | Alfred | Opus | Outside-model reviewers (Codex, Gemini) written up as tech debt: docs/plans/2026-12-02-outside-model-reviewers.md, parent story AB#53 with eight child tasks. Nothing built. |
