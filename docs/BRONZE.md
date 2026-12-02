@@ -425,9 +425,9 @@ config message can echo config text.
 
 - **One writer per source at a time.** Two concurrent runs can both pass the skip check and write
   the same file, so its rows appear twice. Each write uses its own temp file and nothing is
-  overwritten, and silver's one-snapshot check fails the run if the copies share a load time, but
-  bronze does not prevent it (ADR 0001). If both try to publish the same raw copy, one of them
-  fails that file for that run.
+  overwritten, and silver's row-position check (`row_position_unique_in_latest_load`) fails the
+  run if the copies share a load time, but bronze does not prevent it (ADR 0001). If both try to
+  publish the same raw copy, one of them fails that file for that run.
 - **Local filesystem with hard links.** The no-replace publish uses `os.link`, so the lake's
   filesystem must support hard links, with no fallback. Azure Blob Storage has no `os.link`; a move
   there needs a conditional create (an upload with `If-None-Match: *`, or `overwrite=False` in the
