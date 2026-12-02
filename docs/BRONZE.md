@@ -631,7 +631,8 @@ Details of each change are in [`plans/log.md`](plans/log.md).
 ## 12. What comes next
 
 - **Silver** is not built. It will read bronze, cast each column to the type in
-  `contracts/silver/<table>.yaml`, quarantine rows that fail, dedupe on `_file_hash`, and carry
-  `_file_name` and `_file_hash` through for lineage. `contracts/silver/` has no contracts yet.
+  `contracts/silver/<table>.yaml`, quarantine rows that cannot be loaded, build from the latest load only (no dedupe across
+  loads), and carry `_file_name` and `_file_hash` through for lineage. The first contract is
+  `contracts/silver/order_line.yaml`.
 - **Fixed-width** is the planned next reader, configured with column positions. It needs a spec
   from the customer; until a reader exists, fixed-width files are held as `no_reader`.

@@ -27,11 +27,28 @@ load:
     Silver is built from the latest load of the source only: the bronze rows with the greatest
     _ingested_at across the whole source. No rows are matched or merged across loads. Silver (and
     its quarantine table) is rebuilt in full on each run.
+  operating_rule: >-
+    Keep one snapshot file at a time in the superstore landing folder. To reload or go back to an
+    earlier snapshot, leave only the wanted file in the folder, then run bronze with --force
+    (--force rewrites every file in the folder under one load time, and bronze never removes
+    landing files). Use one plain file per run, not an archive (see known_gaps).
   run_checks:
-    # A failed run check fails the run: nothing is written and the previous output stays.
+    # A failed run check fails the run (non-zero exit, reported as a failure): nothing is written
+    # and silver and quarantine keep the previous good load.
     - id: one_snapshot_in_latest_load
       definition: The latest load holds exactly one distinct (_file_hash, _sheet_name) pair.
       threshold: any other count fails the run
+      enforced_in: silver build
+    - id: row_position_unique_in_latest_load
+      definition: >-
+        (_sheet_name, _row_number) is unique within the latest load. One bronze file never repeats
+        it; a repeat means the same file was written twice under one load time (a forced run over
+        two copies, two forced loads in the same second, or two concurrent runs).
+      threshold: any repeat fails the run
+      enforced_in: silver build
+    - id: not_every_row_quarantined
+      definition: At least one row of the latest load reaches silver.
+      threshold: every row quarantined fails the run, and silver keeps the previous good load
       enforced_in: silver build
   timestamps:
     timezone: UTC
@@ -47,15 +64,28 @@ load:
       A partial file is taken as a complete snapshot and replaces the full set. There is no row
       count check against the previous load.
     - >-
-      A file with wrong or missing column headers (for example a wrong header_row) sends every row
-      to quarantine and leaves silver empty.
+      A file with wrong or missing column headers (for example a wrong header_row) quarantines
+      every row, so the not_every_row_quarantined check fails the run and silver keeps the previous
+      good load. A file where only some rows fail still replaces the previous load.
     - >-
       "Latest" means loaded last, not newest data. A forced reload of an older file makes it the
       latest. A file with the same bytes as one already loaded is skipped, so going back to an
-      earlier snapshot needs a forced reload.
+      earlier snapshot needs the operating rule above.
     - >-
-      A new file that bronze holds as pending or fails to load leaves silver on the load before it.
-    - Source columns not listed below are not carried into silver and are not reported.
+      A new file that bronze holds as pending or fails to load leaves silver on the load before it
+      only if that run wrote nothing else. If another file is written in the same run (including
+      any old file under --force), that file is the latest load.
+    - >-
+      An older file that was held and loads later (after a config fix) becomes the latest load.
+    - >-
+      Archives: bronze skips or writes each zip member by its own hash. A later zip where only one
+      member changed, or only one loads, writes that member alone, so the one-snapshot check passes
+      and silver is built from that part only. A zip with two new members fails the one-snapshot
+      check. This source takes one plain file per run; archives are not supported.
+    - >-
+      Two files written in one run fail the one-snapshot check, and a normal rerun skips both
+      (same hashes), so the run keeps failing until a newer load exists. Recover with the
+      operating rule.
 
 cleaning:
   trim: >-
@@ -225,9 +255,12 @@ quality:
   enforced_in: silver build (src/silver, not yet written)
 
   quarantine:
+    # Quarantine ONLY a record that cannot be loaded: a value that cannot be converted to its type,
+    # a missing required value, a repeated row_id, or a value that would be silently rounded.
+    # Odd but loadable values load and are counted as warnings (below).
     # Threshold for every rule: no tolerance, each failing row is quarantined. A row goes to
     # silver or to quarantine, never both and never neither. A row keeps every rule it fails.
-    # No share of quarantined rows fails the run.
+    # No share of quarantined rows fails the run, except every row (not_every_row_quarantined).
     rules:
       - id: missing_value
         columns: all
@@ -235,17 +268,11 @@ quality:
       - id: invalid_integer
         columns: [row_id, quantity]
         definition: The text is not digits only, or does not fit a 64-bit signed integer.
-      - id: integer_below_one
-        columns: [row_id, quantity]
-        definition: The parsed integer is less than 1.
       - id: invalid_date
         columns: [order_date, ship_date]
         definition: >-
           The text is not shaped YYYY-MM-DD 00:00:00 or is not a real date. A time other than
           midnight fails.
-      - id: ship_before_order
-        columns: [order_date, ship_date]
-        definition: ship_date is earlier than order_date.
       - id: invalid_decimal
         columns: [sales, discount, profit]
         definition: >-
@@ -254,14 +281,8 @@ quality:
       - id: decimal_out_of_type
         columns: [sales, discount, profit]
         definition: >-
-          More than 4 decimal places, or more whole digits than the type holds. Values are never
-          rounded or cut to fit.
-      - id: negative_sales
-        columns: [sales]
-        definition: The parsed value is less than 0.
-      - id: discount_out_of_range
-        columns: [discount]
-        definition: The parsed value is less than 0 or greater than 1.
+          More than 4 decimal places (the value would be silently rounded), or more whole digits
+          than the type holds. Values are never rounded or cut to fit.
       - id: duplicate_row_id
         columns: [row_id]
         definition: >-
@@ -269,19 +290,50 @@ quality:
           is quarantined; none is picked as the winner.
 
     table:
+      purpose: A table for human review of rows that could not be loaded.
       location: lake/quarantine
+      handling: >-
+        It holds real row data. It stays under lake/ (git-ignored), is never committed, and is
+        never logged. Only counts per rule id and column are logged.
       columns: >-
-        The 21 source columns as bronze text (untrimmed, under their silver names), then
-        _file_name, _file_hash, _ingested_at (timestamp_utc), _row_number (int), _sheet_name and
-        quarantine_reasons (list of strings, each rule_id:column).
+        The failed row as loaded: the 21 source columns as bronze text (untrimmed, under their
+        silver names), then the reason (quarantine_reasons, a list of strings, each rule_id:column),
+        _file_name, _file_hash, the sheet row number (_row_number, int), and also _ingested_at
+        (timestamp_utc) and _sheet_name.
       pii: >-
         Each source column carries the same pii tag and pii_type as the column of the same name
         above. A reason never holds a value.
+      review_loop:
+        fix: >-
+          Correct the source file, then load the whole corrected file again (see the operating
+          rule). Each file is a complete snapshot, so a file holding only the fixed rows would
+          replace everything.
+        remove: >-
+          The row stays out of silver and the decision is recorded (who, when, which file hash and
+          row number, and why, without values) in the work item or a decision note. No review
+          tool is built.
 
   warnings:
     # Counted over the rows written to silver. Rows are kept unchanged apart from trimming.
     # Threshold for every warning: report when the count is above 0; never fail the run.
     # "Last profile" is the count seen on 2026-12-01, for comparison; it is not a limit.
+    - id: ship_before_order
+      definition: Rows where ship_date is earlier than order_date. The row loads.
+      last_profile: 0
+    - id: negative_sales
+      definition: Rows where sales is less than 0. The row loads.
+      last_profile: 0
+    - id: quantity_below_one
+      definition: Rows where quantity is less than 1. The row loads.
+      last_profile: 0
+    - id: discount_out_of_range
+      definition: Rows where discount is less than 0 or greater than 1. The row loads.
+      last_profile: 0
+    - id: unexpected_source_columns
+      definition: >-
+        Count of source columns in the latest load that are not listed in columns above. They are
+        not carried into silver.
+      last_profile: 0
     - id: repeated_order_product
       definition: Rows minus distinct (order_id, product_id) pairs. All the rows are kept.
       last_profile: 8
@@ -298,6 +350,8 @@ quality:
   reconciliation:
     definition: Rows in the latest load equal rows in silver plus rows in quarantine.
     threshold: any difference fails the run and publishes nothing
-    notes: No row is removed as a duplicate. Rows from older loads are not counted.
+    notes: >-
+      No row is removed as a duplicate. Rows from older loads are not counted. Warned rows are in
+      silver, so they count on the silver side.
 
   logging: Log counts per rule id and column, file names, hashes and durations. Never values.
