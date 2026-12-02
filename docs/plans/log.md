@@ -203,4 +203,4 @@
 | 2026-12-01 | #176 | damian | Sonnet | PR 177 PASS at 37fc4a8. Merged. |
 | 2026-12-01 | #170 | grayson | Sonnet | PR 175 review fixes. One `git grep` naming an env-style file was denied and not retried. |
 | 2026-12-01 | #170 | damian | Sonnet | PR 175 round 2 PASS at f2a81a3. Merged. These rows were added in one batch, not at each dispatch. |
-| 2026-12-01 | #171 | gordon | Sonnet | Silver contract for order lines written (PR 178). Review round 1 failed (one High, two Medium, one Low); fixes in progress. |
+| 2026-12-01 | #171 | gordon | Sonnet | Silver contract for order lines written (PR 178). Review round 1 failed (one High, two Medium, one Low); review round 2 failed on stale dedupe wording in docs and a review-loop gap. This third pass (docs wording, review loop, line wrap) was approved by the owner. |

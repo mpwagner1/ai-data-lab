@@ -31,13 +31,15 @@ Medallion layers: bronze (raw) → silver (typed, contracted) → gold (modeled 
 - A file that cannot be read yet is held, not dropped: nothing is written for it, and it is read
   again on every run, so a new reader or config replays it. A corrupt file fails the run instead.
 - Idempotency: a file whose `_file_hash` is already in bronze is skipped. A forced reload writes its
-  rows again, so `_file_hash` lets silver detect and dedupe a file loaded more than once.
+  rows again under a new load time. Silver does not dedupe: it is built from the latest load of the
+  source only, so the earlier copy is not read.
 - Details (formats, config, exit codes, log events): [BRONZE](BRONZE.md). Why: ADR
   [0002](decisions/0002-bronze-multi-format.md).
 
 ## Silver
 
-- Typed, deduplicated and cleaned. Cast here, not in bronze.
+- Typed and cleaned. Cast here, not in bronze. Silver is built from the latest load of the source;
+  no row is removed as a duplicate, and a repeated `row_id` is quarantined.
 - Every silver table has a contract in `contracts/silver/<table>.yaml` and must match it:
   column names, types, nullability, keys.
 - Contracts mark PII columns (see [SECURITY](SECURITY.md)).

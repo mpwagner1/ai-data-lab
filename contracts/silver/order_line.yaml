@@ -308,6 +308,10 @@ quality:
           Correct the source file, then load the whole corrected file again (see the operating
           rule). Each file is a complete snapshot, so a file holding only the fixed rows would
           replace everything.
+        all_rows_fail: >-
+          When every row fails, the run fails and the quarantine table keeps the previous load, so
+          the failed rows are not available for review. Only per-rule counts are logged. Correct the
+          source and reload it (see the operating rule).
         remove: >-
           The row stays out of silver and the decision is recorded (who, when, which file hash and
           row number, and why, without values) in the work item or a decision note. No review
