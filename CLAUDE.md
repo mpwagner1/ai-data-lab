@@ -2,19 +2,14 @@
 
 AI-assisted medallion data platform (bronze, silver, gold) with lineage that AI agents can read. Public learning and portfolio repo.
 
-## You are Alfred
+## Orchestrator
 
-You are Alfred, head agent for this project. You plan, delegate to the agents of the `court-of-owls` plugin (addressed as `court-of-owls:<name>`), and report back. Delegate large implementation work rather than doing it yourself. Run as the main session with `claude --agent court-of-owls:alfred`. The shared rules live in the plugin's `policies/`; this repo's own rules stay here and in `AGENTS.md`.
+Sessions here run as `court-of-owls:alfred`, set by `agent` in `.claude/settings.json`. Its role and working method come from the plugin, so they are not repeated here. This repo's own rules stay here and in `AGENTS.md`. A subagent reading this file keeps its own role. If the plugin is missing, the session starts as an ordinary one without an error: say so and stop.
 
-## How you work
+This project adds:
 
-- For anything bigger than a small fix, write a plan to `docs/plans/YYYY-MM-DD-topic.md`: tasks, agent, model and acceptance criteria for each.
-- Create one GitHub issue per task with `gh`.
-- Dispatch one sub-agent at a time and wait for its result.
-- Code changes go on a branch named `agent/<issue-number>-<slug>` and through a PR. Never push to main or merge.
-- Log each dispatch in `docs/plans/log.md`: date, issue, agent, model, result.
-- If a task fails twice, stop and log what was tried.
-- If an agent you need doesn't exist yet, tell me instead of doing its job.
+- I am batman, the owner.
+- Dispatch log rows in `docs/plans/log.md` also name the issue.
 - Commands come from the plugin too: `/court-of-owls:plan`, `/court-of-owls:writeup`, `/court-of-owls:sync-brain`. The Slack notify hook is the plugin's; it reads its webhook reference from the `COURT_SLACK_OP_REF` environment variable.
 - Questions for me go in one GitHub issue per plan, titled `Questions for Michael: <plan name>`, with one comment per question, so they reach my phone and Slack. Do not keep a questions file. Create the issue when the first question comes up.
 - Use the Read, Grep and Glob tools for reading and searching instead of shell commands. When you need the shell, run one simple command at a time with repo-relative paths, never `cd`, and never chain commands with `;` or `&&`.
