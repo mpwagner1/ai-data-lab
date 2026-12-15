@@ -119,7 +119,9 @@ What this means:
   two rows match in everything except `Row ID`.
 - **A "keep the newest row per business key" rule would drop 8 rows**, 7 of which are not copies.
   All rows also share one `_ingested_at`, so "newest" cannot be decided by load time here. The
-  silver contract has to choose the key and the duplicate rule with this in mind.
+  silver contract ([`order_line`](../../contracts/silver/order_line.yaml)) takes `row_id` as the key
+  within one snapshot, removes no row as a duplicate, and only warns on repeated order and product
+  pairs.
 
 ## What the Excel reader changed
 
