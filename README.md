@@ -13,6 +13,15 @@ Explore how AI agents can help design, build, test and document a modern data pl
 - **Lineage**: traceable from source to gold.
 - **Agents**: AI assistants that work within the repo's contracts, plans and decisions.
 
+## Status
+
+- **Bronze** is built: `src/ingestion/` loads files from a landing folder, and from an Azure Blob
+  test container, into append-only Parquet ([docs/BRONZE.md](docs/BRONZE.md)).
+- **Silver** has its first contract, [`contracts/silver/order_line.yaml`](contracts/silver/order_line.yaml),
+  written from the Superstore profile ([docs/slices/superstore.md](docs/slices/superstore.md)). The
+  code that builds it is not written yet (issue 172).
+- **Gold** and lineage tooling are not started.
+
 ## Stack
 
 Python 3.12 · [uv](https://docs.astral.sh/uv/) · Polars · DuckDB · dbt-core (+ dbt-duckdb) ·
@@ -24,8 +33,10 @@ Dagster · pytest · ruff · sqlfluff · pre-commit
 src/ingestion/       ingestion code
 contracts/bronze/    bronze data contracts
 contracts/silver/    silver data contracts
+docs/                guides: BRONZE, DATA_MODELING, SECURITY, TESTING, CODE_STYLE
 docs/decisions/      architecture decision records
-docs/plans/          plans written before large changes
+docs/plans/          plans written before large changes, and the dispatch log
+docs/slices/         what a real dataset looked like when profiled
 tests/               pytest tests
 ```
 
@@ -41,7 +52,10 @@ uv run pytest
 
 - Work on a branch and open a PR; never push to `main`.
 - Never commit secrets (`.env` is git-ignored) or row-level data.
-- Agent work is planned and routed by the court-of-owls plugin; plans and the dispatch log live in `docs/plans/`.
+- Agent work is planned and routed by the court-of-owls plugin. Sessions in this repo start as its
+  `alfred` agent by default (`agent` in `.claude/settings.json`), which hands work to `grayson`
+  (build), `damian` (review), `drake` (tests), `red-hood` (security review), `gordon` (contracts),
+  `oracle` (docs) and `lucius` (Azure and CI). Plans and the dispatch log live in `docs/plans/`.
 
 ## Bronze ingestion
 
@@ -71,6 +85,8 @@ from ingestion.bronze import read_bronze
 
 read_bronze("<source>", Path("lake")).show()
 ```
+
+Add `.pl()` instead of `.show()` to get a Polars frame (this needs `pyarrow`, which is installed).
 
 Source config (`config/sources/<source>.yaml`), supported formats, held files, log events and how
 to add a reader: [docs/BRONZE.md](docs/BRONZE.md).

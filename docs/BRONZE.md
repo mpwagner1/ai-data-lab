@@ -40,8 +40,8 @@ same rules as [`contracts/bronze/_metadata.yaml`](../contracts/bronze/_metadata.
 - **Archive members:** the reader numbers each member as if it were a landing file of its own
   format, so every member starts again at its own first row.
 
-Why these columns: `_file_hash` lets silver see a file that was loaded twice, and `_file_name`
-plus `_row_number` point back to the exact row in the source.
+Why these columns: `_file_hash` and `_ingested_at` let silver tell which file and which load a row
+came from, and `_file_name` plus `_row_number` point back to the exact row in the source.
 
 ## 2. The flow
 
@@ -104,10 +104,11 @@ them (section 5).
 
 **Reruns and `--force`.** A rerun over the same folder writes nothing and logs `bronze_skip` for
 each loaded file. With `--force` a loaded file is written again as a new bronze file and the earlier
-one stays. The rows are duplicated on purpose; silver reads only the latest load, so the earlier
-copy is not used and no row is removed as a duplicate. The raw zone is not copied again. `--force`
-only ignores the fact that a usable bronze entry exists. The entry checks still run: with an
-unusable raw or bronze entry the file fails and nothing is written.
+one stays. The rows are duplicated on purpose; silver is to read only the latest load (the
+`order_line` contract), so the earlier copy is not used and no row is removed as a duplicate. The
+raw zone is not copied again. `--force` only ignores the fact that a usable bronze entry exists.
+The entry checks still run: with an unusable raw or bronze entry the file fails and nothing is
+written.
 
 ## 3. How to run it
 
@@ -140,6 +141,9 @@ from ingestion.bronze import read_bronze
 
 read_bronze("<source>", Path("lake")).show()
 ```
+
+`read_bronze` returns a DuckDB relation. `.pl()` turns it into a Polars frame; that needs
+`pyarrow`, which is a project dependency.
 
 Every bronze file of the source is read with `union_by_name`, so files with different columns
 load together and a column missing from a file comes back as null. `_sheet_name` is null for old
@@ -222,7 +226,7 @@ delimiter. Only the first 64 KB are looked at for detection.
 | Delimited text: `.txt`, `.dat` | Text with that extension | Same reader | No default delimiter: from `--delimiter`, then config `delimiter`. With neither, the file is held as `needs_config`. Never sniffed |
 | JSON array | Text (any extension except `.csv`, `.tsv`, `.psv`) whose first non-blank character is `[` | One array of objects. Columns are the union of keys in first-seen order | Scalars keep their source text: `1.50`, `1e3`, `-0`, 24-digit integers and `NaN` are exact. `true` and `false` become `"true"` and `"false"`. Nested objects and arrays become compact JSON text. Duplicate keys: the last value wins. An empty array, a non-object item, a key starting with `_`, or `[{}]` fails the file. Whole file in memory |
 | NDJSON | Text whose first line is one complete JSON object (a single-line `{...}`) | One object per line; blank lines skipped | Same value rules as JSON. A pretty-printed multi-line object is detected as JSON and fails (it is not an array). A single-line envelope such as `{"data":[...]}` is one row, with the nested value as JSON text |
-| Excel: `.xlsx`, `.xlsm` | Zip signature with `xl/workbook.xml` inside, so an xlsx saved as `.csv` is still a workbook. A broken zip with that extension fails as a workbook | fastexcel (calamine). Every sheet (or `sheets:`) is read and all sheets go into one Parquet file with `_sheet_name` | Cells are strings in calamine's form, which is not always the text Excel shows: `1.0` for a number, a large stored number in full digits, dates and datetimes as `YYYY-MM-DD HH:MM:SS` (date versus datetime is lost), formulas as their cached value or null, merged cells filled only in the top-left cell. Blank header cells become `unnamed_<n>`; a header starting with `_` or a duplicate header fails the file. A sheet with no cells is skipped; a workbook with no sheet with cells fails. Leading blank columns are dropped by calamine, so `unnamed_<n>` counts from the first used column. Hidden sheets are read. Whole sheets in memory, no cap |
+| Excel: `.xlsx`, `.xlsm` | Zip signature with `xl/workbook.xml` inside, so an xlsx saved as `.csv` is still a workbook. A broken zip with that extension fails as a workbook | fastexcel (calamine). Every sheet (or `sheets:`) is read and all sheets go into one Parquet file with `_sheet_name` | Cells are strings in calamine's form, which is not always the text Excel shows: numbers are written by the library, not copied (in the Superstore load whole numbers had no `.0`, but 3660 `Sales` values had different characters from the stored number; see [slices/superstore.md](slices/superstore.md)), a large stored number in full digits, dates and datetimes as `YYYY-MM-DD HH:MM:SS` (date versus datetime is lost), formulas as their cached value or null, merged cells filled only in the top-left cell. Blank header cells become `unnamed_<n>`; a header starting with `_` or a duplicate header fails the file. A sheet with no cells is skipped; a workbook with no sheet with cells fails. Leading blank columns are dropped by calamine, so `unnamed_<n>` counts from the first used column. Hidden sheets are read. Whole sheets in memory, no cap |
 | Excel: `.xls` | Compound-file signature `D0CF11E0`. A non-Excel file with that signature fails | Same reader | Same rules as `.xlsx` |
 | OpenDocument: `.ods` | Zip with `content.xml` and `mimetype` inside. A broken zip with that extension fails | Same reader | Same rules as `.xlsx` |
 | Parquet | `PAR1` signature | Polars, read eagerly. Every column is converted to a string | Integers as digits, booleans `true`/`false`, floats as the shortest round-trip text (`1.0`, `1e+20`, `NaN`), decimals at the column scale (`1.50`), dates `YYYY-MM-DD`, times `HH:MM:SS`, timestamps `YYYY-MM-DD HH:MM:SS.<fraction>` (the fraction follows the column's time unit, plus an offset when there is a time zone), durations as ISO-8601 (`PT1M30S`), binary as lowercase hex. Structs, lists and arrays become compact JSON. Maps become a JSON list of key and value pairs, for example `[{"key":"a","value":"x"}]`, because keys need not be strings. Binary nested inside a value fails the file. A column starting with `_` (including a bronze file fed back in), or no columns, fails. A zero-row file with columns is fine |
@@ -425,15 +429,16 @@ config message can echo config text.
 
 - **One writer per source at a time.** Two concurrent runs can both pass the skip check and write
   the same file, so its rows appear twice. Each write uses its own temp file and nothing is
-  overwritten, and silver's row-position check (`row_position_unique_in_latest_load`) fails the
-  run if the copies share a load time, but bronze does not prevent it (ADR 0001). If both try to
+  overwritten, and the silver contract's row-position check (`row_position_unique_in_latest_load`,
+  not built yet) is to fail the run if the copies share a load time, but bronze does not prevent
+  it (ADR 0001). If both try to
   publish the same raw copy, one of them fails that file for that run.
 - **Local filesystem with hard links.** The no-replace publish uses `os.link`, so the lake's
   filesystem must support hard links, with no fallback. Azure Blob Storage has no `os.link`; a move
   there needs a conditional create (an upload with `If-None-Match: *`, or `overwrite=False` in the
   Azure SDK). That is not built.
-- **A forced reload duplicates that file's rows by design.** Silver reads only the latest load and
-  removes no row as a duplicate.
+- **A forced reload duplicates that file's rows by design.** Silver is to read only the latest load
+  and remove no row as a duplicate.
 - **What the entry checks cover.** Only entries for files that are in landing during a run (or
   `--pending`) are checked. The bronze check reads the Parquet footer, not the data pages, so damage
   inside the data is not detected. It does not check that the footer's rows match the raw bytes.
@@ -604,10 +609,10 @@ recursive listing and single-blob staging. See [ADR 0003, Not built](decisions/0
 ## 11. How it was built
 
 Alfred (the head agent) wrote the [plan](plans/2026-11-12-bronze-multi-format.md) and the ADRs,
-and Michael approved them. Each task then got an issue and went through the `builder` agent (code
-on its own branch and PR), the `code-reviewer` agent (comments only, never edits) and the `qa`
-agent (tests only). Michael merged every PR; no agent pushes to `main` or merges. Every dispatch
-and result is in [`plans/log.md`](plans/log.md).
+and Michael approved them. Each task then got an issue and went through a builder agent (code on
+its own branch and PR), a reviewer agent (comments only, never edits) and a QA agent (tests only).
+Those roles are now `grayson`, `damian` and `drake`; the dispatch log uses the names of the time. Michael merged every PR; no agent pushes to `main`
+or merges. Every dispatch and result is in [`plans/log.md`](plans/log.md).
 
 Review changed the design several times. Some examples:
 
@@ -633,9 +638,11 @@ Details of each change are in [`plans/log.md`](plans/log.md).
 
 ## 12. What comes next
 
-- **Silver** is not built. It will read bronze, cast each column to the type in
-  `contracts/silver/<table>.yaml`, quarantine rows that cannot be loaded, build from the latest
-  load only (no dedupe across loads), and carry `_file_name` and `_file_hash` through for lineage.
-  The first contract is `contracts/silver/order_line.yaml`.
+- **Silver** has a contract and no code yet (issue 172). The first contract is
+  [`contracts/silver/order_line.yaml`](../contracts/silver/order_line.yaml). The build will read
+  bronze, trim and cast each column to the type in the contract, and use the latest load only (no
+  dedupe, no matching across loads). It quarantines only a row that cannot be loaded, and every row
+  sharing a repeated `row_id`, for the owner to review. It carries `_file_name` and `_file_hash`
+  through for lineage, and rebuilds silver and quarantine in full on each run.
 - **Fixed-width** is the planned next reader, configured with column positions. It needs a spec
   from the customer; until a reader exists, fixed-width files are held as `no_reader`.

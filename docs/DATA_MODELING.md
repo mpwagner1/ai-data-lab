@@ -43,8 +43,12 @@ Medallion layers: bronze (raw) → silver (typed, contracted) → gold (modeled 
 - Every silver table has a contract in `contracts/silver/<table>.yaml` and must match it:
   column names, types, nullability, keys.
 - Contracts mark PII columns (see [SECURITY](SECURITY.md)).
-- Rows that fail casting or validation go to a quarantine table with the reason, not
-  silently dropped. Log counts only, never row contents.
+- Only a row that cannot be loaded goes to a quarantine table, with the reason, never silently
+  dropped: a value that cannot be converted, a missing required value, a value that would be
+  rounded, or a repeated key (every row sharing it). Odd but loadable values load and are counted as
+  warnings. Log counts only, never row contents.
+- Status: `contracts/silver/order_line.yaml` is the first contract. The build code is not written
+  yet (issue 172).
 - Keep lineage: carry `_file_name` and `_file_hash` through, so any row traces to its file.
 - Change a contract first, then the code, in the same PR.
 
