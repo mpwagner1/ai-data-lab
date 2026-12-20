@@ -5,7 +5,7 @@ Status: Accepted (approved by the owner 2026-11-17). Plan: `docs/plans/2026-11-1
 Amended 2026-11-17: after the security review (issue 116) the code was tightened and this ADR now matches it. The owner approved the credential and total-cap decisions on 2026-11-17. Changes: `AzureCliCredential` only; a 2 GiB total cap; more than 100 blobs stages the first 100 and counts one extra failure; extra rejected names (a `.tmp` suffix compared case-insensitively, a backslash, a lone `.`); names must start with the prefix; container and account names are checked against Azure naming rules; the `azure` library logger is held at WARNING; the final summary is a log event.
 Clarified 2026-11-17 (owner): a total-cap overrun while a blob is streaming counts two failures (the blob, then the extra failure for the stop), as the code does.
 Amended 2026-12-01 (owner): what the test container may hold. The owner decides what data goes into the Azure test container. Nothing from an employer or client goes there. Data from the container is never committed to the repo. This replaces the earlier limit to synthetic files, and the passages below now match it.
-Amended 2026-12-19: the test storage account now has a hierarchical namespace (Azure Data Lake Storage Gen2), and container and blob soft delete are both off. The owner made the change because Unity Catalog needs a hierarchical namespace. The staging code is unchanged and stays read-only (list and download only).
+Amended 2026-12-19: the test storage account now has a hierarchical namespace (Azure Data Lake Storage Gen2), and container and blob soft delete are both off. The owner made the change because Unity Catalog needs a hierarchical namespace. Shared key access is also disabled on the account (confirmed 2026-12-20), so no account key or key-based SAS can be used. The staging code is unchanged and stays read-only (list and download only).
 
 ## Context
 
@@ -79,6 +79,8 @@ decision only covers getting files in.
   changes in how it runs.
 - With container and blob soft delete off, a deleted container or blob cannot be recovered from
   Azure. The landing folder and the raw zone copies are then the only copies of a staged file.
+- With shared key access disabled, only identity-based sign-in works. The staging step already
+  signs in with AzureCliCredential and uses no key, so it is unaffected.
 - The account is being prepared for Unity Catalog. Nothing in this repo uses it yet.
 
 ## Not built
