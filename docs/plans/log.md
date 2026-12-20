@@ -207,3 +207,14 @@
 | 2026-12-02 | #171 | damian | Sonnet | PR 178 round 3: quality PASS at 1add227, one Low wording item. CI did not start on the next commit (a GitHub Actions incident). |
 | 2026-12-02 | #171 | gordon | Sonnet | One-line wording fix (b0031c1). Merged by the owner after CI went green; damian did not re-review that one sentence. |
 | 2026-12-02 | n/a | Alfred | Opus | Outside-model reviewers (Codex, Gemini) written up as tech debt: docs/plans/2026-12-02-outside-model-reviewers.md, parent story AB#53 with eight child tasks. Nothing built. |
+| 2026-12-02 | #180 | grayson, damian | Sonnet | PR 181: the deferred plan and log rows. PASS at 79ffd23, no findings above Low. Merged. |
+| 2026-12-02 | n/a | oracle | Sonnet | AB#69 vault audit, two read-only passes over all 72 in-scope notes. Vault unchanged (checked against a baseline). |
+| 2026-12-02 | n/a | Alfred | Opus | AB#69: existing uncommitted vault notes committed as a baseline (allowed folders only, sensitive scan clean). Story AB#70 opened for oracle and sync-brain rule changes. |
+| 2026-12-02 | n/a | oracle | Sonnet | AB#69 batch 1: stale facts refreshed in ten notes. Stopped twice on its own patch errors (parallel patches, a block index); nothing written by the failed calls; resumed. Audit clean. |
+| 2026-12-02 | n/a | oracle | Sonnet | AB#69 batch 2a: court roles decision note, one home for held/failed and exit codes, workflow refresh. Audit clean. |
+| 2026-12-02 | n/a | oracle | Sonnet | AB#69 batch 2b run 1: the "silver dedupes" claim fixed in ten notes with one canonical section. One Glossary patch denied by the permission system and not retried; the owner made that edit by hand. |
+| 2026-12-02 | n/a | oracle | Sonnet | AB#69 batch 2b run 2: Retired Local Agents note, one home for the cast. One section overwritten by mistake and restored; the diff showed only the intended change. The owner archived the five old agent notes. |
+| 2026-12-02 | n/a | oracle | Sonnet | AB#69 batch 2b run 3: project CONTEXT cut to 3,745 words, Changelog brought to PR 181, slimmer Start Here. Audit clean. |
+| 2026-12-02 | n/a | oracle | Sonnet | AB#69: keep the latest load, not the earliest, after a forced reload (two notes; query tested on a made-up double load). Story set to Needs Michael for the owner's hand items. |
+| 2026-12-15 | #186 | oracle, grayson, damian | Sonnet | AB#71: docs pass (README, BRONZE, DATA_MODELING, Superstore slice). PR 187 PASS at a50f4ea with two cosmetic nits. Merged. |
+| 2026-12-15 | n/a | oracle | Sonnet | sync-brain for PRs 183 and 187: Changelog, CONTEXT current state, The Court of Owls. Audit clean; CONTEXT 3,788 words. These rows were added in one batch, not at each dispatch. |
