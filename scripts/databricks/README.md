@@ -23,6 +23,8 @@ Two small bash scripts that let Claude Code connect to the Databricks SQL MCP se
 
 The item must have two fields with these exact labels: `client_id` and `client_secret`.
 
+The scripts trust the caller's `PATH` and the host variable, so the owner must set both.
+
 A missing or empty required variable stops the script with a message naming the variable (never a
 value). Nothing is printed to stdout on any failure.
 

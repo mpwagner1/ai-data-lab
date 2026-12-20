@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Print the JSON object {"Authorization": "Bearer <token>"} for Claude Code's MCP headers helper.
 # Calls dbx-sp-token from the same folder. Prints nothing on stdout if the token step fails.
+# Environment hardening (input validation): runs before anything else.
+set +x
+unset SHELLOPTS BASH_ENV BASH_XTRACEFD 2>/dev/null || true
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,6 +16,15 @@ token="$("$here/dbx-sp-token")" || {
 # Build the JSON with python so a quote in the token cannot break the output.
 # The token is passed in the environment, not as an argument.
 DBX_TOKEN="$token" python3 -I -c '
-import json, os
-print(json.dumps({"Authorization": "Bearer " + os.environ["DBX_TOKEN"]}))
+import json, os, re, sys
+token = os.environ["DBX_TOKEN"]
+if not token or token != token.strip() or not token.isprintable():
+    sys.exit(1)
+if not re.fullmatch(r"[A-Za-z0-9._~+/=-]+", token):
+    sys.exit(1)
+try:
+    sys.stdout.write(json.dumps({"Authorization": "Bearer " + token}) + "\n")
+    sys.stdout.flush()
+except Exception:
+    sys.exit(1)
 '

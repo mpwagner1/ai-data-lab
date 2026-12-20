@@ -2,6 +2,9 @@
 # Print one OAuth access token for the claude-agents service principal on stdout, nothing else.
 # Inputs (environment only): DBX_WORKSPACE_HOST, DBX_SP_OP_ITEM, optional DBX_SP_OP_VAULT.
 # See scripts/databricks/README.md. Never prints, logs or stores the secret or the token.
+# Environment hardening (input validation): runs before anything else.
+set +x
+unset SHELLOPTS BASH_ENV BASH_XTRACEFD 2>/dev/null || true
 set -euo pipefail
 
 fail() {
@@ -16,6 +19,13 @@ require() {
 
 require DBX_WORKSPACE_HOST
 require DBX_SP_OP_ITEM
+
+# Input validation: names must not look like command options.
+for name in DBX_SP_OP_ITEM DBX_SP_OP_VAULT; do
+  case "${!name:-}" in
+    -*) fail "$name must not start with a dash" ;;
+  esac
+done
 
 # Host name only: letters, digits, dots and hyphens, no scheme, port or path.
 if ! [[ "$DBX_WORKSPACE_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
@@ -60,17 +70,23 @@ response="$(
     "user = \"${client_id}:${client_secret}\"" \
     "data = \"grant_type=client_credentials\"" \
     "data = \"scope=sql+unity-catalog%3Aread\"" |
-    curl --config - 2>/dev/null
+    curl -q --config - 2>/dev/null
 )" || fail "token request failed"
 
 # Read the response on stdin; print only the token. The body is never echoed (it may repeat input).
 printf '%s' "$response" | python3 -I -c '
-import json, sys
+import json, re, sys
 try:
     token = json.load(sys.stdin).get("access_token")
 except Exception:
     sys.exit(1)
-if not isinstance(token, str) or not token:
+if not isinstance(token, str) or not token or token != token.strip() or not token.isprintable():
     sys.exit(1)
-print(token)
+if not re.fullmatch(r"[A-Za-z0-9._~+/=-]+", token):
+    sys.exit(1)
+try:
+    sys.stdout.write(token + "\n")
+    sys.stdout.flush()
+except Exception:
+    sys.exit(1)
 ' || fail "token response did not contain an access token"

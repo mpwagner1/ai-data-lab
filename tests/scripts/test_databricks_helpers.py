@@ -14,10 +14,11 @@ HEADERS_SCRIPT = SCRIPTS / "dbx-mcp-headers"
 
 FAKE_SECRET = "fake-secret-value-123"
 FAKE_CLIENT_ID = "fake-client-id-456"
-FAKE_TOKEN = 'tok"en.with-quote'
+FAKE_TOKEN = "tok.en-with.chars~+/="
 HOST = "workspace.example.test"
 
 FAKE_OP = """#!/bin/bash
+[ -z "${FAKE_OP_LOG:-}" ] || printf '%s\\n' "$*" >> "$FAKE_OP_LOG"
 case "$*" in
   *label=client_id*) printf '%s\\n' "$FAKE_CLIENT_ID" ;;
   *label=client_secret*) printf '%s\\n' "$FAKE_CLIENT_SECRET" ;;
@@ -153,3 +154,69 @@ def test_headers_prints_nothing_when_token_fails(fake_env: dict[str, str]) -> No
 def test_scripts_are_executable() -> None:
     for script in (TOKEN_SCRIPT, HEADERS_SCRIPT):
         assert os.access(script, os.X_OK)
+
+
+@pytest.mark.parametrize("script", [TOKEN_SCRIPT, HEADERS_SCRIPT])
+@pytest.mark.parametrize(
+    "bad_token",
+    ["   ", "\n", "tok\u0000en", "tok\x07en", "tok\ud800en", " tok", "tok ", "to k", 'to"k', ""],
+)
+def test_malformed_token_rejected_quietly(
+    script: Path, bad_token: str, fake_env: dict[str, str]
+) -> None:
+    body = json.dumps({"access_token": bad_token}, ensure_ascii=True)
+    Path(fake_env["FAKE_CURL_RESPONSE"]).write_text(body)
+    result = _run(script, fake_env)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize("name", ["DBX_SP_OP_ITEM", "DBX_SP_OP_VAULT"])
+@pytest.mark.parametrize("script", [TOKEN_SCRIPT, HEADERS_SCRIPT])
+def test_leading_dash_never_reaches_op(
+    script: Path, name: str, fake_env: dict[str, str], tmp_path: Path
+) -> None:
+    log = tmp_path / "op_log.txt"
+    fake_env["FAKE_OP_LOG"] = str(log)
+    fake_env[name] = "--sneaky-option"
+    result = _run(script, fake_env)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert name in result.stderr
+    assert not log.exists()
+
+
+def test_vault_is_passed_to_op(fake_env: dict[str, str], tmp_path: Path) -> None:
+    log = tmp_path / "op_log.txt"
+    fake_env["FAKE_OP_LOG"] = str(log)
+    fake_env["DBX_SP_OP_VAULT"] = "fake-vault"
+    result = _run(TOKEN_SCRIPT, fake_env)
+    assert result.returncode == 0, result.stderr
+    lines = log.read_text().splitlines()
+    assert lines
+    assert all("--vault fake-vault" in line for line in lines)
+
+
+def test_no_vault_flag_when_vault_unset(fake_env: dict[str, str], tmp_path: Path) -> None:
+    log = tmp_path / "op_log.txt"
+    fake_env["FAKE_OP_LOG"] = str(log)
+    _run(TOKEN_SCRIPT, fake_env)
+    assert "--vault" not in log.read_text()
+
+
+def test_curl_gets_q_first_and_expected_scope(fake_env: dict[str, str]) -> None:
+    _run(TOKEN_SCRIPT, fake_env)
+    argv = Path(fake_env["FAKE_CURL_ARGV"]).read_text().splitlines()
+    assert argv[0] == "-q"
+    stdin = Path(fake_env["FAKE_CURL_STDIN"]).read_text()
+    assert 'data = "scope=sql+unity-catalog%3Aread"' in stdin
+
+
+@pytest.mark.parametrize("script", [TOKEN_SCRIPT, HEADERS_SCRIPT])
+def test_inherited_xtrace_does_not_expose_secret(script: Path, fake_env: dict[str, str]) -> None:
+    fake_env["SHELLOPTS"] = "xtrace"
+    fake_env["BASH_XTRACEFD"] = "2"
+    result = _run(script, fake_env)
+    assert FAKE_SECRET not in result.stderr
+    assert FAKE_SECRET not in result.stdout
