@@ -75,7 +75,7 @@ Brain folder: Projects/ai-data-lab/
 - Use only `execute_sql_read_only` and `poll_sql_result`. `execute_sql` is denied.
 - Read governed tables in catalog `lab`, never raw storage paths.
 - Every number reported from Databricks comes from a query run in the same session, shown with the query.
-- Details: `docs/DATABRICKS.md` (to come).
+- Details: [`docs/DATABRICKS.md`](docs/DATABRICKS.md).
 
 ## Approvals, reviews and security findings
 
