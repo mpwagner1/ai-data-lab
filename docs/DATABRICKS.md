@@ -106,7 +106,8 @@ These are the `## Databricks` rules and the two related Safety rules in
 ## 7. Audit
 
 The owner checks what agents ran in Databricks Query History, filtered to the `claude-agents` user.
-Every query an agent runs appears there under that identity.
+Agent queries should appear there under that identity; this is how Databricks audit is meant to
+work, and no agent has checked it.
 
 ## 8. Not built yet
 
