@@ -233,3 +233,21 @@
 | 2026-12-22 | #199 | lucius | Sonnet | AB#87, PR 200: skip the Claude review on pull requests opened by Dependabot (613e988). |
 | 2026-12-22 | #199 | damian | Sonnet | PR 200 PASS at 613e988. No Claude review ran, because the PR changes its own workflow file. |
 | 2026-12-22 | n/a | Alfred | Opus | These rows were added in one batch, not at each dispatch. For PRs 189, 191, 194 and 196, and for the first version and first two fix rounds of PR 198, the building agent and any red-hood rounds before round 3 are not listed, because no dispatch record was found. |
+| 2026-12-22 | #201 | damian | Sonnet | PR 202 (log rows) PASS at a893ac4. Same run, AB#46: PRs 158 (30dae03) and 160 (8de0482) PASS; 156 needed fresh CI. PRs 200, 202 and 158 merged. |
+| 2026-12-22 | #203 | lucius | Sonnet | AB#89, PR 204: test coverage measured in CI and uploaded to Codecov (3226317). First upload refused; the repository was not known to Codecov yet. |
+| 2026-12-22 | #203 | damian | Sonnet | PR 204 round 1 at 3226317: spec and quality FAIL (invalid codecov.yml, one test exemption too wide). Same run, AB#46: PR 160 PASS at 1e4d4ac after a rebase. Merged. |
+| 2026-12-22 | #203 | lucius | Sonnet | PR 204: both items fixed, with tests (a886fb2). |
+| 2026-12-22 | #203 | damian | Sonnet | PR 204 PASS at a886fb2, no findings. |
+| 2026-12-22 | #203 | red-hood | Sonnet | PR 204 PASS at a886fb2, two Low items. Details on AB#89. |
+| 2026-12-22 | #203 | lucius | Sonnet | PR 204: the owner chose a stored upload token instead of keyless sign-in; workflow guard tests tightened (5d58f15). Upload accepted. |
+| 2026-12-22 | #203 | damian | Sonnet | PR 204 PASS at 5d58f15, no findings. |
+| 2026-12-22 | #203 | red-hood | Sonnet | PR 204 PASS at 5d58f15, one Low item left open. Merged. |
+| 2026-12-22 | n/a | damian | Sonnet | AB#46: PR 156 PASS at 1eaaa12 after Dependabot recreated it. Merged. All eight Dependabot PRs are done; AB#46 closed. |
+| 2026-12-22 | #205 | oracle | Sonnet | AB#76: ADR 0004 (Databricks) written, status Proposed. |
+| 2026-12-22 | #205 | grayson | Sonnet | PR 207 opened with ADR 0004 (3996487). |
+| 2026-12-22 | #205 | damian | Sonnet | PR 207 round 1 at 3996487: spec and quality FAIL on accuracy. One search was denied because it included a settings file; not retried, review incomplete, no comment posted. |
+| 2026-12-22 | #205 | oracle | Sonnet | ADR 0004 wording corrected to match its sources. Follow-up AB#91 opened for two older sentences. |
+| 2026-12-22 | #205 | grayson | Sonnet | PR 207 updated (b9a397f). |
+| 2026-12-22 | #206 | grayson | Sonnet | AB#90, PR 208: Codecov badge in the README (75c88c2). |
+| 2026-12-22 | #205, #206 | damian | Sonnet | PR 207 PASS at b9a397f and PR 208 PASS at 75c88c2, no findings. Both merged. ADR 0004 stays Proposed until the owner accepts it. |
+| 2026-12-22 | n/a | Alfred | Opus | The rows from issue 201 on were added in one batch, not at each dispatch. |
