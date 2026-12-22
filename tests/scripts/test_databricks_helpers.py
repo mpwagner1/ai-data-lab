@@ -115,9 +115,11 @@ def fake_env(tmp_path: Path) -> dict[str, str]:
     }
 
 
-def _run(script: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+def _run(
+    script: Path, env: dict[str, str], cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(script)], env=env, capture_output=True, text=True, timeout=30, check=False
+        [str(script)], env=env, cwd=cwd, capture_output=True, text=True, timeout=30, check=False
     )
 
 
@@ -205,6 +207,29 @@ def test_headers_prints_nothing_when_token_fails(fake_env: dict[str, str]) -> No
     result = _run(HEADERS_SCRIPT, fake_env)
     assert result.returncode != 0
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize("cdpath", ["start_folder", "decoy_tree"])
+def test_relative_start_ignores_cdpath(
+    cdpath: str, fake_env: dict[str, str], tmp_path: Path
+) -> None:
+    start = SCRIPTS.parents[1]
+    decoy = tmp_path / "decoy"
+    decoy_helper = decoy / TOKEN_SCRIPT.relative_to(start)
+    # The second path is the one a two-line folder lookup would build. Without it the marker
+    # assertion below could not fail.
+    two_line_helper = Path(f"{decoy_helper.parent}\n{decoy_helper.parent}") / decoy_helper.name
+    marker = tmp_path / "decoy_ran"
+    for helper in (decoy_helper, two_line_helper):
+        helper.parent.mkdir(parents=True)
+        _write_exe(helper, f"#!/bin/bash\ntouch '{marker}'\necho decoy-token\n")
+    fake_env["CDPATH"] = str(start if cdpath == "start_folder" else decoy)
+
+    result = _run(HEADERS_SCRIPT.relative_to(start), fake_env, cwd=start)
+
+    assert not marker.exists()
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"Authorization": f"Bearer {FAKE_TOKEN}"}
 
 
 def test_scripts_are_executable() -> None:
