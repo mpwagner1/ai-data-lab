@@ -251,3 +251,13 @@
 | 2026-12-22 | #206 | grayson | Sonnet | AB#90, PR 208: Codecov badge in the README (75c88c2). |
 | 2026-12-22 | #205, #206 | damian | Sonnet | PR 207 PASS at b9a397f and PR 208 PASS at 75c88c2, no findings. Both merged. ADR 0004 stays Proposed until the owner accepts it. |
 | 2026-12-22 | n/a | Alfred | Opus | The rows from issue 201 on were added in one batch, not at each dispatch. |
+| 2026-12-22 | #209 | damian | Sonnet | PR 210 (log rows) PASS at 40ab06e, no findings. Merged. |
+| 2026-12-22 | #211 | oracle | Sonnet | AB#91: ADR 0004 marked Accepted (the owner accepted it in the session); wording on what limits agent access made exact in the guide and the scripts README. |
+| 2026-12-22 | #211 | grayson | Sonnet | PR 212 opened (c997754). |
+| 2026-12-22 | #211 | grayson | Sonnet | PR 212: one unsupported sentence removed at the owner's request (4cb395a). |
+| 2026-12-22 | #211 | damian | Sonnet | PR 212 PASS at 4cb395a, no findings. Merged after an owner check. |
+| 2026-12-22 | #213 | grayson | Sonnet | AB#88, PR 214: helper script environment hardening, Low, with a test (b9839ee). |
+| 2026-12-22 | #213 | drake | Sonnet | PR 214: three stronger test checks, Low (9bcf2a3). No problem found in the scripts. |
+| 2026-12-22 | #213 | red-hood | Sonnet | PR 214 PASS at 9bcf2a3, nothing reproduced. Details on AB#88. |
+| 2026-12-22 | #213 | damian | Sonnet | PR 214 PASS at 9bcf2a3 with one Low test item, left for the next change to that file. Merged. |
+| 2026-12-22 | n/a | Alfred | Opus | The rows from issue 209 on were added in one batch, not at each dispatch. |
