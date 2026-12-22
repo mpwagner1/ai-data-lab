@@ -61,7 +61,14 @@
 - Prefer well-maintained packages; mention new ones in the PR.
 - The `dependency audit` CI job (`scripts/audit_dependencies.py`) checks every tracked lock and
   requirements file, and the build pins in each `pyproject.toml`, for known vulnerabilities. It
-  fails on anything it cannot audit. Run it with
+  fails when a file it recognises cannot be audited. Run it with
   `uv run --locked --only-group ci python scripts/audit_dependencies.py`.
+- A requirements file must be plain ASCII, with an exact version and a `--hash` on every entry.
+- The audit does not see everything. These pass without being looked at:
+  - a manifest with no lock file, such as `Pipfile`, `package.json` or `environment.yml`;
+  - the dependencies of a nested `pyproject.toml` that has no `uv.lock` of its own (its build
+    pins are still audited);
+  - a requirements file under another name. Only `.txt` and `.in` files with `requirements` in the
+    file or folder name, or `constraints` in the file name, are recognised.
 - To accept an advisory, add `--ignore-vuln <id>` to that command in `.github/workflows/ci.yml`
   and a matching `ignore-vuln` entry in [risk-register.toml](risk-register.toml).

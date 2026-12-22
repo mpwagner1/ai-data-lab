@@ -36,6 +36,8 @@ PYLOCK_NAME = re.compile(r"pylock(\..+)?\.toml")
 ADVISORY_ID = re.compile(r"(GHSA|PYSEC|CVE)-[A-Za-z0-9-]+")
 HASH_OPTION = re.compile(r"\s--hash[=\s]\S+")
 COMMENT = re.compile(r"(^|\s)#.*")
+# pip decodes a requirements file with the encoding such a comment names.
+CODING_COMMENT = re.compile(rb"#.*coding[=:]")
 
 
 class AuditError(Exception):
@@ -57,8 +59,8 @@ def is_requirements_file(name: str) -> bool:
     path = PurePosixPath(name.lower())
     if path.suffix not in {".txt", ".in"}:
         return False
-    named = "requirements" in path.name or "constraints" in path.name
-    return named or "requirements" in path.parts[:-1]
+    # "requirements" counts anywhere in the path, "constraints" only in the file name.
+    return "requirements" in str(path) or "constraints" in path.name
 
 
 def exact_pin(text: str, where: str) -> Pin:
@@ -79,23 +81,38 @@ def exact_pin(text: str, where: str) -> Pin:
     return canonicalize_name(requirement.name), specifiers[0].version
 
 
-def requirement_pins(text: str, name: str) -> list[Pin]:
+def requirement_pins(text: str, name: str, *, hashed: bool = False) -> list[Pin]:
     pins: list[Pin] = []
-    joined = text.replace("\\\r\n", " ").replace("\\\n", " ")
+    # As pip does, a full-line comment never continues onto the next line.
+    lines = ("" if line.lstrip().startswith("#") else line for line in text.splitlines())
+    joined = "\n".join(lines).replace("\\\n", " ")
     for number, raw in enumerate(joined.splitlines(), start=1):
-        line = HASH_OPTION.sub("", COMMENT.sub("", raw)).strip()
+        entry = COMMENT.sub("", raw)
+        line = HASH_OPTION.sub("", entry).strip()
         if not line:
             continue
         # Includes and index options could pull in packages that are never audited.
         if line.startswith("-"):
             raise AuditError(f"{name!r} entry {number}: option lines are not supported")
         pins.append(exact_pin(line, f"{name!r} entry {number}"))
+        # With --no-deps, only hashes make pip refuse a dependency that is not listed.
+        if hashed and not HASH_OPTION.search(entry):
+            raise AuditError(f"{name!r} entry {number}: no --hash")
     return pins
+
+
+def file_pins(root: Path, name: str) -> list[Pin]:
+    data = (root / name).read_bytes()
+    if not data.isascii() or any(map(CODING_COMMENT.search, data.split(b"\n")[:2])):
+        raise AuditError(f"{name!r}: not plain ASCII with no coding comment")
+    return requirement_pins(data.decode("ascii"), name, hashed=True)
 
 
 def build_pins(text: str, name: str) -> list[Pin]:
     """Build tools are not in uv.lock, so read them from pyproject.toml."""
     project = tomllib.loads(text)
+    if "extra-build-dependencies" in project.get("tool", {}).get("uv", {}):
+        raise AuditError(f"{name!r}: tool.uv.extra-build-dependencies is not supported")
     tables = {
         "build-system.requires": project.get("build-system", {}).get("requires", []),
         "tool.uv.build-constraint-dependencies": project.get("tool", {})
@@ -109,7 +126,24 @@ def build_pins(text: str, name: str) -> list[Pin]:
     ]
 
 
+def locked_pins(path: Path) -> set[Pin]:
+    """Every package in a uv.lock except the project's own editable and virtual ones."""
+    lock = tomllib.loads(path.read_text(encoding="utf-8"))
+    return {
+        (canonicalize_name(package["name"]), package["version"])
+        for package in lock.get("package", [])
+        if not {"editable", "virtual"} & package["source"].keys()
+    }
+
+
 def export_lock(root: Path, name: str, run: Runner) -> list[Pin]:
+    folder = (root / name).parent
+    # uv searches parent folders, so it can export another lock file than this one.
+    found = run(
+        ["uv", "workspace", "dir"], cwd=folder, stdout=subprocess.PIPE, text=True, check=False
+    )
+    if found.returncode != 0 or Path(found.stdout.strip()).resolve() != folder.resolve():
+        raise AuditError(f"{name!r}: not the project uv would export from its folder")
     command = [
         "uv",
         "export",
@@ -122,10 +156,14 @@ def export_lock(root: Path, name: str, run: Runner) -> list[Pin]:
         "--no-annotate",
         "--no-emit-workspace",
     ]
-    result = run(command, cwd=(root / name).parent, stdout=subprocess.PIPE, text=True, check=False)
+    result = run(command, cwd=folder, stdout=subprocess.PIPE, text=True, check=False)
     if result.returncode != 0:
         raise AuditError(f"{name!r}: uv export failed with exit code {result.returncode}")
-    return requirement_pins(result.stdout, name)
+    pins = requirement_pins(result.stdout, name)
+    # UV_* variables and uv settings can drop packages from an export that still succeeds.
+    if missing := locked_pins(root / name) - set(pins):
+        raise AuditError(f"{name!r}: uv export left out {len(missing)} locked packages")
+    return pins
 
 
 def batches(pins: list[Pin]) -> list[list[Pin]]:
@@ -184,7 +222,7 @@ def collect_pins(root: Path, name: str, run: Runner) -> list[Pin]:
             raise AuditError(f"{name!r}: unsupported lock file type")
         pins = export_lock(root, name, run)
     else:
-        pins = requirement_pins((root / name).read_text(encoding="utf-8"), name)
+        pins = file_pins(root, name)
     if not pins:
         raise AuditError(f"{name!r}: no requirements found")
     return pins

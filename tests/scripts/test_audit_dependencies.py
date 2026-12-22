@@ -1,6 +1,9 @@
 """Tests for the dependency audit. Fake git, uv and pip-audit: no network."""
 
+import runpy
+import shutil
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -11,6 +14,7 @@ from audit_dependencies import (
     AuditError,
     batches,
     build_pins,
+    export_lock,
     is_lock_file,
     is_requirements_file,
     main,
@@ -24,6 +28,58 @@ requires = ["build-tool==1.0"]
 
 [tool.uv]
 build-constraint-dependencies = ["build-helper==2.0"]
+"""
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "audit_dependencies.py"
+HASH = "--hash=sha256:abc"
+WORKSPACE = """
+[project]
+name = "root-proj"
+version = "0"
+requires-python = ">=3.12"
+
+[tool.uv.workspace]
+members = ["pkgs/*"]
+"""
+MEMBER = '[project]\nname = "member"\nversion = "0"\nrequires-python = ">=3.12"\n'
+WORKSPACE_LOCK = """
+version = 1
+revision = 5
+requires-python = ">=3.12"
+
+[manifest]
+members = ["member", "root-proj"]
+
+[[package]]
+name = "member"
+version = "0"
+source = { virtual = "pkgs/member" }
+
+[[package]]
+name = "root-proj"
+version = "0"
+source = { virtual = "." }
+"""
+LOCK = """
+[[package]]
+name = "the-project"
+version = "0"
+source = { editable = "." }
+
+[[package]]
+name = "a-member"
+version = "0"
+source = { virtual = "member" }
+
+[[package]]
+name = "Kept_Pkg"
+version = "1.0"
+source = { registry = "https://example.test/simple" }
+
+[[package]]
+name = "other"
+version = "2.0"
+source = { registry = "https://example.test/simple" }
 """
 
 
@@ -48,8 +104,16 @@ class FakeRun:
 
     def __call__(self, command: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
         if command[0] == "git":
+            # A tracked lock file exists on disk; an empty one locks nothing.
+            for name in self.files:
+                lock = Path(options["cwd"]) / name
+                if lock.name == "uv.lock" and not lock.exists():
+                    lock.parent.mkdir(parents=True, exist_ok=True)
+                    lock.touch()
             output = "".join(f"{name}\0" for name in self.files)
             return subprocess.CompletedProcess(command, 0, output)
+        if command[:3] == ["uv", "workspace", "dir"]:
+            return subprocess.CompletedProcess(command, 0, f"{options['cwd']}\n")
         if command[0] == "uv":
             folder = Path(options["cwd"])
             self.export_folders.append(folder)
@@ -82,8 +146,8 @@ def test_a_second_lock_file_in_a_subfolder_is_found_and_audited(
 
 
 def test_requirements_files_anywhere_are_audited(tmp_path: Path) -> None:
-    _write(tmp_path, "docs/requirements-docs.txt", "documented==1.0\n")
-    _write(tmp_path, "requirements/base.txt", "based==2.0\n")
+    _write(tmp_path, "docs/requirements-docs.txt", f"documented==1.0 {HASH}\n")
+    _write(tmp_path, "requirements/base.txt", f"based==2.0 {HASH}\n")
     run = FakeRun(["docs/requirements-docs.txt", "requirements/base.txt"])
 
     assert main([], tmp_path, run) == 0
@@ -293,9 +357,126 @@ def test_lock_file_names(name: str) -> None:
         ("a/dev-requirements.in", True),
         ("constraints.txt", True),
         ("requirements/prod.txt", True),
+        ("requirements-dev/base.txt", True),
+        ("a/Dev_Requirements/x/base.in", True),
         ("notes.txt", False),
         ("docs/requirements.md", False),
     ],
 )
 def test_requirements_file_names(name: str, expected: bool) -> None:
     assert is_requirements_file(name) is expected
+
+
+def test_a_comment_ending_in_a_backslash_does_not_hide_the_next_line() -> None:
+    text = "good==1.0\n# note \\\nhidden==2.0\n  # indented \\\r\nlast==3.0\n"
+
+    assert requirement_pins(text, "requirements.txt") == [
+        ("good", "1.0"),
+        ("hidden", "2.0"),
+        ("last", "3.0"),
+    ]
+
+
+@pytest.mark.parametrize("folder", ["bare", "pkgs/member"])
+def test_a_lock_file_that_uv_would_swap_for_a_parents_fails(
+    folder: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Real uv: only it can show which lock file it reads.
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    _write(tmp_path, "pyproject.toml", WORKSPACE)
+    _write(tmp_path, "pkgs/member/pyproject.toml", MEMBER)
+    _write(tmp_path, "uv.lock", WORKSPACE_LOCK)
+    _write(tmp_path, f"{folder}/uv.lock", WORKSPACE_LOCK)
+
+    with pytest.raises(AuditError, match="not the project uv would export"):
+        export_lock(tmp_path, f"{folder}/uv.lock", subprocess.run)
+
+
+def test_a_folder_uv_finds_no_project_for_fails(tmp_path: Path) -> None:
+    def no_project(command: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+        code = 2 if command[1] == "workspace" else 0
+        return subprocess.CompletedProcess(command, code, f"{options['cwd']}\n")
+
+    with pytest.raises(AuditError, match="not the project uv would export"):
+        export_lock(tmp_path, "uv.lock", no_project)
+
+
+@pytest.mark.parametrize(
+    "export", ["kept-pkg==1.0\n", "kept-pkg==1.0\nother==9.9\n"], ids=["name", "version"]
+)
+def test_an_export_that_leaves_out_a_locked_package_fails(
+    export: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "uv.lock", LOCK)
+    run = FakeRun(["uv.lock"], exports={tmp_path.name: export})
+
+    assert main([], tmp_path, run) == 1
+    assert "uv export left out 1 locked packages" in capsys.readouterr().out
+    assert run.audited == []
+
+
+def test_editable_and_virtual_packages_need_not_be_exported(tmp_path: Path) -> None:
+    _write(tmp_path, "uv.lock", LOCK)
+    run = FakeRun(["uv.lock"], exports={tmp_path.name: "kept-pkg==1.0\nother==2.0\n"})
+
+    assert main([], tmp_path, run) == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"# coding: utf-7\nsafe==1.0 {HASH}\n",
+        f"# first\n# -*- coding=utf-7 -*-\nsafe==1.0 {HASH}\n",
+        f"safe==1.0 {HASH}  # caf\u00e9\n",
+        f"\ufeffsafe==1.0 {HASH}\n",
+    ],
+    ids=["coding-line-1", "coding-line-2", "non-ascii", "byte-order-mark"],
+)
+def test_a_requirements_file_pip_could_decode_differently_fails(
+    text: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "requirements.txt", text)
+    run = FakeRun(["requirements.txt"])
+
+    assert main([], tmp_path, run) == 1
+    assert "plain ASCII with no coding comment" in capsys.readouterr().out
+    assert run.audited == []
+
+
+@pytest.mark.parametrize("line", ["unhashed==1.0", f"unhashed==1.0  # {HASH}"])
+def test_a_requirements_file_entry_without_a_hash_fails(
+    line: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "requirements.txt", f"hashed==1.0 {HASH}\n{line}\n")
+    run = FakeRun(["requirements.txt"])
+
+    assert main([], tmp_path, run) == 1
+    assert "entry 2: no --hash" in capsys.readouterr().out
+    assert run.audited == []
+
+
+def test_extra_build_dependencies_fail(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    text = '[tool.uv.extra-build-dependencies]\nsome-package = ["extra-tool==0.1"]\n'
+    _write(tmp_path, "pyproject.toml", text)
+
+    assert main([], tmp_path, FakeRun(["uv.lock", "pyproject.toml"])) == 1
+    assert "extra-build-dependencies is not supported" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_the_script_exits_with_the_audit_result(
+    code: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A copy, so that the script's own root is the temporary folder.
+    script = tmp_path / "scripts" / SCRIPT.name
+    script.parent.mkdir()
+    shutil.copy(SCRIPT, script)
+    run = FakeRun(["uv.lock"], audit_codes={"root-package==1.0": code})
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(sys, "argv", [str(script)])
+
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_path(str(script), run_name="__main__")
+
+    assert stopped.value.code == code
+    assert run.audited == [["root-package==1.0"]]
