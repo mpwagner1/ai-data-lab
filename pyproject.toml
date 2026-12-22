@@ -41,6 +41,7 @@ dev = [
     "openpyxl>=3.1.5",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
     "sqlfluff>=4.5.0",
     "types-pyyaml>=6.0.12.20261206",
@@ -49,6 +50,14 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+# CI measures with `pytest --cov`; a plain `pytest` run does not measure. No fail_under:
+# coverage is reported, never a gate.
+[tool.coverage.run]
+source = ["src"]
+branch = true
+# Keeps the runner's absolute paths out of the XML report.
+relative_files = true
 
 [tool.ruff]
 line-length = 100
