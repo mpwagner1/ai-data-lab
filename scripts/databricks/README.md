@@ -25,6 +25,9 @@ The item must have two fields with these exact labels: `client_id` and `client_s
 
 The scripts trust the caller's `PATH` and the host variable, so the owner must set both.
 
+Start the scripts from a normal shell: shell settings inherited from the caller that a script cannot
+undo (such as one that stops commands running) are the caller's responsibility.
+
 A missing or empty required variable stops the script with a message naming the variable (never a
 value). Nothing is printed to stdout on any failure.
 

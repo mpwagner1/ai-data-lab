@@ -28,6 +28,7 @@ esac
 
 FAKE_CURL = """#!/bin/bash
 printf '%s\\n' "$@" > "$FAKE_CURL_ARGV"
+[ -z "${FAKE_CURL_ENV:-}" ] || env > "$FAKE_CURL_ENV"
 cat > "$FAKE_CURL_STDIN"
 cat "$FAKE_CURL_RESPONSE"
 exit "${FAKE_CURL_EXIT:-0}"
@@ -220,3 +221,21 @@ def test_inherited_xtrace_does_not_expose_secret(script: Path, fake_env: dict[st
     result = _run(script, fake_env)
     assert FAKE_SECRET not in result.stderr
     assert FAKE_SECRET not in result.stdout
+
+
+@pytest.mark.parametrize("script", [TOKEN_SCRIPT, HEADERS_SCRIPT])
+@pytest.mark.parametrize("option", ["allexport", "verbose", "allexport:verbose"])
+def test_inherited_shell_options_do_not_export_secret(
+    script: Path, option: str, fake_env: dict[str, str], tmp_path: Path
+) -> None:
+    child_env = tmp_path / "curl_env.txt"
+    fake_env["FAKE_CURL_ENV"] = str(child_env)
+    fake_env["SHELLOPTS"] = option
+    result = _run(script, fake_env)
+    assert result.returncode == 0, result.stderr
+    seen = child_env.read_text()
+    assert "PATH=" in seen
+    # The fixture's own FAKE_CLIENT_SECRET feeds the fake op, so look for the script's variables.
+    assert "client_secret=" not in seen
+    assert "client_id=" not in seen
+    assert FAKE_SECRET not in result.stderr

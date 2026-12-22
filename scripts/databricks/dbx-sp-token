@@ -3,7 +3,7 @@
 # Inputs (environment only): DBX_WORKSPACE_HOST, DBX_SP_OP_ITEM, optional DBX_SP_OP_VAULT.
 # See scripts/databricks/README.md. Never prints, logs or stores the secret or the token.
 # Environment hardening (input validation): runs before anything else.
-set +x
+set +x +a +v
 unset SHELLOPTS BASH_ENV BASH_XTRACEFD 2>/dev/null || true
 set -euo pipefail
 

@@ -2,7 +2,7 @@
 # Print the JSON object {"Authorization": "Bearer <token>"} for Claude Code's MCP headers helper.
 # Calls dbx-sp-token from the same folder. Prints nothing on stdout if the token step fails.
 # Environment hardening (input validation): runs before anything else.
-set +x
+set +x +a +v
 unset SHELLOPTS BASH_ENV BASH_XTRACEFD 2>/dev/null || true
 set -euo pipefail
 
