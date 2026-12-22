@@ -62,7 +62,7 @@ and a story in Needs Michael is never marked ready.
 A PR is ready only if alfred confirms all of this:
 
 - [CI green](../.github/workflows/ci.yml) passes. This one job requires ruff, sqlfluff, pytest,
-  actionlint and zizmor to succeed.
+  actionlint, zizmor and the dependency audit to succeed.
 - CodeQL passes. Until it is enabled (AB#97), a CodeQL "not run" does not block. Once it is
   enabled, "not run" blocks.
 - The required reports exist: damian's, and a first-pass red-hood report, on every PR.
@@ -160,4 +160,3 @@ the listed findings and what the fix touched.
 | The Codex and Gemini script does not exist | AB#96 | Stage 2 is "not run", and the stage 4 Gemini opinion is unavailable |
 | Training and paid-credit settings on the outside accounts are not confirmed | AB#98 | No outside review runs before they are confirmed |
 | The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |
-| The CI vulnerability audit is not built | AB#94 | CI green includes no dependency vulnerability audit |
