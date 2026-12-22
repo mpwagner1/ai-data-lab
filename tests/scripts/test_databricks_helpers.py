@@ -22,6 +22,7 @@ HOST = "workspace.example.test"
 # found in a child's environment was put there by the scripts under test.
 FAKE_OP = f"""#!/bin/bash
 [ -z "${{FAKE_OP_LOG:-}}" ] || printf '%s\\n' "$*" >> "$FAKE_OP_LOG"
+[ -z "${{FAKE_OP_ENV_DIR:-}}" ] || env > "$FAKE_OP_ENV_DIR/$$.env"
 case "$*" in
   *label=client_id*) printf '%s\\n' '{FAKE_CLIENT_ID}' ;;
   *label=client_secret*) printf '%s\\n' '{FAKE_SECRET}' ;;
@@ -46,6 +47,49 @@ exec '{sys.executable}' "$@"
 
 # Shell variables in the scripts that hold a credential or something derived from one.
 CREDENTIAL_NAMES = {"client_id", "client_secret", "response", "value", "token", "DBX_TOKEN"}
+
+
+def _leaked_values(record: str, allowed_line: str | None = None) -> list[str]:
+    """Return the synthetic credentials found anywhere in a raw `env` record.
+
+    The whole text is searched, so continuation lines of multi-line variables count too.
+    `allowed_line` must be present, and only one copy of it is left out of the search.
+    """
+    lines = record.split("\n")
+    if allowed_line is not None:
+        lines.remove(allowed_line)
+    raw = "\n".join(lines)
+    return [value for value in (FAKE_SECRET, FAKE_CLIENT_ID, FAKE_TOKEN) if value in raw]
+
+
+def _python_records(record_dir: Path, python_calls: int) -> list[tuple[str, str, str | None]]:
+    """Return (label, raw env record, allowed line) for each recorded python3 call."""
+    records = sorted(record_dir.glob("*.env"))
+    assert len(records) == python_calls
+    found: list[tuple[str, str, str | None]] = []
+    for record in records:
+        # The headers JSON builder is meant to receive the token in DBX_TOKEN, and only there.
+        is_builder = "Authorization" in record.with_suffix(".argv").read_text()
+        allowed = f"DBX_TOKEN={FAKE_TOKEN}" if is_builder else None
+        label = "python3-builder" if is_builder else "python3-parser"
+        found.append((label, record.read_text(), allowed))
+    return found
+
+
+def _assert_records_clean(records: list[tuple[str, str, str | None]]) -> None:
+    """Check every record for credential values first, then for credential names."""
+    leaked: list[tuple[str, str]] = []
+    named: list[tuple[str, str]] = []
+    for label, record, allowed in records:
+        assert "PATH=" in record
+        leaked += [(label, value) for value in _leaked_values(record, allowed)]
+        lines = record.split("\n")
+        if allowed is not None:
+            lines.remove(allowed)
+        names = {line.split("=", 1)[0] for line in lines if "=" in line}
+        named += [(label, name) for name in sorted(CREDENTIAL_NAMES & names)]
+    assert leaked == []
+    assert named == []
 
 
 def _write_exe(path: Path, body: str) -> None:
@@ -264,15 +308,41 @@ def test_inherited_shell_options_do_not_expose_credentials_to_python(
     fake_env["BASH_XTRACEFD"] = "2"
     result = _run(script, fake_env)
     assert result.returncode == 0, result.stderr
-    records = sorted(record_dir.glob("*.env"))
-    assert len(records) == python_calls
-    for record in records:
-        env = dict(line.split("=", 1) for line in record.read_text().splitlines() if "=" in line)
-        assert "PATH" in env
-        # The headers JSON builder is meant to receive the token in DBX_TOKEN, and only there.
-        if "Authorization" in record.with_suffix(".argv").read_text():
-            assert env.pop("DBX_TOKEN", None) == FAKE_TOKEN
-        assert CREDENTIAL_NAMES.isdisjoint(env)
-        dumped = "\n".join(f"{name}={value}" for name, value in env.items())
-        for synthetic in (FAKE_SECRET, FAKE_CLIENT_ID, FAKE_TOKEN):
-            assert synthetic not in dumped
+    _assert_records_clean(_python_records(record_dir, python_calls))
+
+
+@pytest.mark.parametrize(("script", "python_calls"), [(TOKEN_SCRIPT, 1), (HEADERS_SCRIPT, 2)])
+@pytest.mark.parametrize("name", sorted(CREDENTIAL_NAMES))
+def test_caller_exported_names_do_not_expose_credentials(
+    script: Path, python_calls: int, name: str, fake_env: dict[str, str], tmp_path: Path
+) -> None:
+    _write_exe(Path(fake_env["PATH"].split(":")[0]) / "python3", FAKE_PYTHON)
+    op_dir = tmp_path / "op_calls"
+    op_dir.mkdir()
+    record_dir = tmp_path / "python_calls"
+    record_dir.mkdir()
+    curl_env = tmp_path / "curl_env.txt"
+    fake_env["FAKE_OP_ENV_DIR"] = str(op_dir)
+    fake_env["FAKE_PY_DIR"] = str(record_dir)
+    fake_env["FAKE_CURL_ENV"] = str(curl_env)
+    fake_env[name] = "caller-preset-value"
+    result = _run(script, fake_env)
+    assert result.returncode == 0, result.stderr
+    op_records = sorted(op_dir.glob("*.env"))
+    assert len(op_records) == 2
+    records = [("op", record.read_text(), None) for record in op_records]
+    records.append(("curl", curl_env.read_text(), None))
+    records += _python_records(record_dir, python_calls)
+    _assert_records_clean(records)
+
+
+def test_secret_on_a_continuation_line_is_detected() -> None:
+    record = subprocess.run(
+        ["/usr/bin/env"],
+        env={"MULTI_LINE": f"first line\n{FAKE_SECRET}"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    ).stdout
+    assert _leaked_values(record) == [FAKE_SECRET]

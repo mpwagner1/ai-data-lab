@@ -4,6 +4,7 @@
 # See scripts/databricks/README.md. Never prints, logs or stores the secret or the token.
 # Environment hardening (input validation): runs before anything else.
 set +x +a +v
+unset client_id client_secret response value token DBX_TOKEN
 unset SHELLOPTS BASH_ENV BASH_XTRACEFD 2>/dev/null || true
 set -euo pipefail
 
