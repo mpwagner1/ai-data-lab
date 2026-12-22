@@ -167,3 +167,12 @@ count = 2
 reason = "The locked-folder fixture needs chmod 000 to deny listing; it cannot on non-POSIX systems or as root, so those tests skip there."
 owner = "mpwagner1"
 expires = 2027-05-27
+
+[[entry]]
+file = "tests/scripts/test_outside_review_codex.py"
+kind = "pytest-skip"
+rule = "mark.skipif"
+count = 1
+reason = "One test runs the real `codex sandbox`, which needs macOS and an installed codex, so it is skipped elsewhere, CI included. The other sandbox tests use a stand-in and run everywhere."
+owner = "mpwagner1"
+expires = 2027-05-27
