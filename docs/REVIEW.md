@@ -35,12 +35,48 @@ contracts, PII tags and quality rules, as CLAUDE.md says; this pipeline does not
 A second opinion from a model made by another company, on routed PRs only.
 
 - Only the owner starts it, as with every outside review (Codex or Gemini).
-- It is to run Codex through the project's own script with the project's own prompt, never the
-  Codex plugin. That script is planned and not built yet: stage 2 is reported as "not run" until
-  AB#96 is done.
+- It runs Codex through the project's own [script](../scripts/outside_review.py) with the
+  project's own [prompt](../scripts/prompts/outside_review.md), never the Codex plugin. See
+  [Starting a Codex review](#starting-a-codex-review). Stage 2 stays "not run" until AB#98 is done
+  and the first owner-started run has confirmed the sandbox.
 - At most 3 Codex reviews a day.
 - It always comes after red-hood and never replaces it.
 - Findings are saved outside the repo.
+
+#### Starting a Codex review
+
+The owner runs this in a terminal, from an up-to-date checkout of `main`:
+
+```
+uv run python scripts/outside_review.py <PR number>
+```
+
+It asks for the PR number to be typed again. It needs `git`, a signed-in `gh`, and Codex signed in
+with the ChatGPT subscription; it refuses to run if an OpenAI or Codex API key variable is set.
+It refuses, before anything is sent, unless all of this holds: `origin` is this repository, the
+script and prompt equal the ones on `main`, the PR is open and not from a fork, the size limits are
+met, the diff and copied files hold nothing that looks like a secret, the sandbox proof passes, and
+fewer than 3 runs have started today.
+
+The findings and a short run record are saved in `~/.local/state/ai-data-lab/outside-review/`; the
+script prints the path, not the findings. A run counts towards the 3 from the moment Codex is
+called, whatever the result. It is never retried by the script.
+
+Limits of what it protects against:
+
+- Only the commands Codex runs are confined, not the Codex program itself. Codex can read your
+  files and reach the network as any program of yours can; the sandbox settings and the switched-off
+  features are Codex's own, so they are only as good as Codex's handling of them.
+- The sandbox proof runs `codex sandbox`, not `codex exec`. That `exec` applies the same
+  permissions profile has not been confirmed. Until the first owner-started run has confirmed it,
+  treat the sandbox as unproven.
+- Commands can still read system folders such as `/Applications`, `/private/etc` and parts of
+  `/private/var/db`. The proof covers files and the network, not other system services such as the
+  clipboard.
+- Codex may still load your own global instructions from its home folder.
+- The secret check matches known patterns only; it cannot find every secret.
+- The terminal prompt and the comparison with `main` guard against mistakes. They do not stop
+  someone who can change the script or drive your terminal.
 
 ### 3. Fixes
 
@@ -105,8 +141,9 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
 - Gemini never runs inside a repository.
 - No private repository content goes to an outside model.
 - Only the owner starts an outside review, Codex or Gemini.
-- Requirement for the script that is not built yet (AB#96): an outside model gets a clean copy
-  without git history, read-only, outside the working checkout. Gemini gets the diff only.
+- An outside model gets a clean copy without git history, read-only, outside the working
+  checkout. The Codex script does this. Gemini gets the diff only; that part is not built
+  (AB#96).
 - An outside model never gets private story text, details of unfixed findings, `.env` files,
   `data/` or `lake/` content, secrets or personal data. The script must enforce this too.
 - A tool that is unavailable, cut off, times out, returns nothing or hits a usage limit is
@@ -157,6 +194,6 @@ the listed findings and what the fix touched.
 | Missing | Tracked in | What it means today |
 | --- | --- | --- |
 | CodeQL is not enabled | AB#97 | The CodeQL check in stage 4 does not run |
-| The Codex and Gemini script does not exist | AB#96 | Stage 2 is "not run", and the stage 4 Gemini opinion is unavailable |
+| Codex script built, not used until AB#98 is done and the first owner-started run has confirmed the sandbox; Gemini not built | AB#96 | Stage 2 is "not run", and the stage 4 Gemini opinion is unavailable |
 | Training and paid-credit settings on the outside accounts are not confirmed | AB#98 | No outside review runs before they are confirmed |
 | The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |
