@@ -4,6 +4,8 @@ What the Databricks setup is, how agents reach it, the rules they follow there, 
 built yet. The storage side is in
 [`decisions/0003-azure-blob-source.md`](decisions/0003-azure-blob-source.md).
 General secret and logging rules are in [`SECURITY.md`](SECURITY.md).
+The choices behind the setup are in
+[`decisions/0004-databricks-workspace.md`](decisions/0004-databricks-workspace.md).
 
 The owner built and verified this setup. No agent has checked it, and no agent may check it with the
 `databricks` CLI (section 6). Real hostnames and IDs never go in the repo; this guide uses
