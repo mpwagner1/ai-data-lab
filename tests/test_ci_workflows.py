@@ -47,8 +47,8 @@ def test_every_checkout_drops_its_credentials() -> None:
 
 # Report-only jobs, left out of the merge gate on purpose.
 NOT_GATED = {"coverage"}
-# The one step allowed to fail without failing its job: (workflow, job, step id).
-NON_BLOCKING_STEPS = {("ci.yml", "coverage", "codecov")}
+# The one step allowed to fail without failing its job: (workflow, job, action).
+NON_BLOCKING_STEPS = {("ci.yml", "coverage", "codecov/codecov-action")}
 
 
 def test_ci_green_needs_every_other_job_and_always_runs() -> None:
@@ -64,7 +64,8 @@ def test_no_job_or_step_continues_on_error() -> None:
         for name, job in _load(path)["jobs"].items():
             assert "continue-on-error" not in job, f"{path.name}: {name}"
             for step in job.get("steps", []):
-                if (path.name, name, step.get("id")) in NON_BLOCKING_STEPS:
+                action = step.get("uses", "").partition("@")[0]
+                if (path.name, name, action) in NON_BLOCKING_STEPS:
                     continue
                 assert "continue-on-error" not in step, f"{path.name}: {name}"
 
@@ -152,6 +153,12 @@ def test_coverage_report_is_handed_over_as_a_short_lived_artifact() -> None:
     assert sent["retention-days"] == 1
     assert received["name"] == sent["name"]
     assert _ci_job("coverage")["needs"] == "pytest"
+
+
+def test_codecov_statuses_cannot_fail_a_pull_request() -> None:
+    status = _load(WORKFLOWS.parents[1] / "codecov.yml")["coverage"]["status"]
+    assert status["project"]["default"]["informational"] is True
+    assert status["patch"]["default"]["informational"] is True
 
 
 TRIGGER_PAYLOADS = {
