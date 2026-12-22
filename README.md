@@ -1,5 +1,7 @@
 # ai-data-lab
 
+[![codecov](https://codecov.io/gh/mpwagner1/ai-data-lab/branch/main/graph/badge.svg)](https://codecov.io/gh/mpwagner1/ai-data-lab)
+
 A learning and portfolio repo for building an **AI-assisted medallion data platform**
 (bronze → silver → gold) with end-to-end lineage and AI agents.
 
