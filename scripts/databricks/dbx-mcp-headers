@@ -5,6 +5,8 @@
 set +x +a +v
 unset client_id client_secret response value token DBX_TOKEN
 unset SHELLOPTS BASH_ENV BASH_XTRACEFD 2>/dev/null || true
+# The folder lookup below must not depend on the caller's CDPATH.
+unset CDPATH
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

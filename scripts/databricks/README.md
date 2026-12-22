@@ -23,7 +23,9 @@ Two small bash scripts that let Claude Code connect to the Databricks SQL MCP se
 
 The item must have two fields with these exact labels: `client_id` and `client_secret`.
 
-The scripts trust the caller's `PATH` and the host variable, so the owner must set both.
+The scripts trust the caller's `PATH`, the host variable and the settings that `curl` inherits, such
+as proxy variables, certificate bundle settings and `SSLKEYLOGFILE`. The scripts do not control any
+of these, so the owner is responsible for them.
 
 Start the scripts from a normal shell: shell settings inherited from the caller that a script cannot
 undo (such as one that stops commands running) are the caller's responsibility.
