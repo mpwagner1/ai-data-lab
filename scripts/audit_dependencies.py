@@ -63,6 +63,10 @@ def is_requirements_file(name: str) -> bool:
     return "requirements" in str(path) or "constraints" in path.name
 
 
+def is_uv_config(name: str) -> bool:
+    return PurePosixPath(name).name.lower() == "uv.toml"
+
+
 def exact_pin(text: str, where: str) -> Pin:
     """The name and version of one requirement; the marker is dropped so it is always audited."""
     # The text is never echoed: a URL requirement can carry a credential.
@@ -214,6 +218,9 @@ def audit_source(label: str, pins: list[Pin], ignored: list[str], run: Runner) -
 
 
 def collect_pins(root: Path, name: str, run: Runner) -> list[Pin]:
+    # uv reads build settings from it that are never audited, so it is refused unread.
+    if is_uv_config(name):
+        raise AuditError(f"{name!r}: uv.toml is not supported; put its settings in pyproject.toml")
     base = PurePosixPath(name).name
     if base == "pyproject.toml":
         return build_pins((root / name).read_text(encoding="utf-8"), name)
@@ -235,7 +242,7 @@ def audit_repository(root: Path, ignored: list[str], run: Runner) -> int:
         print("error=no_lock_or_requirements_files", flush=True)
         return 1
     projects = [n for n in names if PurePosixPath(n).name == "pyproject.toml"]
-    sources = dependency_files + projects
+    sources = dependency_files + projects + [n for n in names if is_uv_config(n)]
     for name in sources:
         print(f"found file={name!r}", flush=True)
 

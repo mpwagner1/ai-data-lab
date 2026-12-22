@@ -167,6 +167,26 @@ def test_an_unsupported_lock_type_fails(
     assert run.audited == [["root-package==1.0"]]
 
 
+@pytest.mark.parametrize("name", ["uv.toml", "tools/extra/uv.toml", "UV.toml"])
+def test_a_uv_toml_anywhere_fails(
+    name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The file is never written: it is refused by name, not read.
+    run = FakeRun(["uv.lock", name])
+
+    assert main([], tmp_path, run) == 1
+    output = capsys.readouterr().out
+    assert f"found file={name!r}" in output
+    assert f"error={name!r}: uv.toml is not supported" in output
+    assert "pyproject.toml" in output
+    assert run.audited == [["root-package==1.0"]]
+
+
+@pytest.mark.parametrize("name", ["docs/uv.toml.md", "my-uv.toml", "uv.toml/notes.md"])
+def test_a_name_that_only_resembles_uv_toml_passes(name: str, tmp_path: Path) -> None:
+    assert main([], tmp_path, FakeRun(["uv.lock", name])) == 0
+
+
 @pytest.mark.parametrize("files", [[], ["README.md"], ["pyproject.toml"]])
 def test_an_empty_dependency_file_list_fails(files: list[str], tmp_path: Path) -> None:
     _write(tmp_path, "pyproject.toml", PYPROJECT)
