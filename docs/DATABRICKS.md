@@ -61,8 +61,9 @@ Claude Code connects to the managed `databricks-sql` MCP server at `https://<wor
 configured at user scope (not in the repo). A headers helper script fetches a service-principal
 token each time the connection starts, so no token is stored on disk or in config.
 
-The helper scripts will be source-controlled as generic versions in `scripts/databricks/`, reading
-the host and the password-manager item from environment variables (to come).
+The helper scripts are source-controlled as generic versions in
+[`scripts/databricks/`](../scripts/databricks/README.md), reading the host and the password-manager
+item from environment variables.
 
 **Managed MCP is a Public Preview and must stay enabled in the workspace.** If it is switched off,
 Claude Code shows misleading OAuth scope errors rather than saying the feature is disabled. If you

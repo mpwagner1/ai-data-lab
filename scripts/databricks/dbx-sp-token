@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Print one OAuth access token for the claude-agents service principal on stdout, nothing else.
+# Inputs (environment only): DBX_WORKSPACE_HOST, DBX_SP_OP_ITEM, optional DBX_SP_OP_VAULT.
+# See scripts/databricks/README.md. Never prints, logs or stores the secret or the token.
+# Environment hardening (input validation): runs before anything else.
+set +x +a +v
+unset client_id client_secret response value token DBX_TOKEN
+unset SHELLOPTS BASH_ENV BASH_XTRACEFD 2>/dev/null || true
+set -euo pipefail
+
+fail() {
+  printf 'dbx-sp-token: %s\n' "$1" >&2
+  exit 1
+}
+
+require() {
+  local name="$1"
+  [ -n "${!name:-}" ] || fail "required environment variable $name is missing or empty"
+}
+
+require DBX_WORKSPACE_HOST
+require DBX_SP_OP_ITEM
+
+# Input validation: names must not look like command options.
+for name in DBX_SP_OP_ITEM DBX_SP_OP_VAULT; do
+  case "${!name:-}" in
+    -*) fail "$name must not start with a dash" ;;
+  esac
+done
+
+# Host name only: letters, digits, dots and hyphens, no scheme, port or path.
+if ! [[ "$DBX_WORKSPACE_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+  fail "DBX_WORKSPACE_HOST is not a plain host name"
+fi
+
+command -v op >/dev/null 2>&1 || fail "the 1Password CLI (op) is not installed"
+command -v python3 >/dev/null 2>&1 || fail "python3 is not installed"
+command -v curl >/dev/null 2>&1 || fail "curl is not installed"
+
+read_field() {
+  local label="$1"
+  local args=(item get "$DBX_SP_OP_ITEM" --fields "label=$label" --reveal)
+  if [ -n "${DBX_SP_OP_VAULT:-}" ]; then
+    args+=(--vault "$DBX_SP_OP_VAULT")
+  fi
+  op "${args[@]}" 2>/dev/null || return 1
+}
+
+client_id="$(read_field client_id)" || fail "could not read field client_id from the password manager"
+client_secret="$(read_field client_secret)" || fail "could not read field client_secret from the password manager"
+[ -n "$client_id" ] || fail "field client_id is empty"
+[ -n "$client_secret" ] || fail "field client_secret is empty"
+
+# The values go into a curl config on stdin, inside double quotes, so refuse characters that
+# would break out of the quotes.
+for value in "$client_id" "$client_secret"; do
+  case "$value" in
+    *\"* | *\\* | *$'\n'* | *$'\r'*) fail "a credential field contains an unsupported character" ;;
+  esac
+done
+
+# The secret must never be a process argument: `ps` shows arguments to every user on the machine.
+# So curl reads its whole configuration (URL, basic-auth credentials, form fields) from stdin.
+# printf is a shell builtin, so the secret is not in any argv here either.
+response="$(
+  printf '%s\n' \
+    "silent" \
+    "fail-with-body" \
+    "max-time = 30" \
+    "url = \"https://${DBX_WORKSPACE_HOST}/oidc/v1/token\"" \
+    "user = \"${client_id}:${client_secret}\"" \
+    "data = \"grant_type=client_credentials\"" \
+    "data = \"scope=sql+unity-catalog%3Aread\"" |
+    curl -q --config - 2>/dev/null
+)" || fail "token request failed"
+
+# Read the response on stdin; print only the token. The body is never echoed (it may repeat input).
+printf '%s' "$response" | python3 -I -c '
+import json, re, sys
+try:
+    token = json.load(sys.stdin).get("access_token")
+except Exception:
+    sys.exit(1)
+if not isinstance(token, str) or not token or token != token.strip() or not token.isprintable():
+    sys.exit(1)
+if not re.fullmatch(r"[A-Za-z0-9._~+/=-]+", token):
+    sys.exit(1)
+try:
+    sys.stdout.write(token + "\n")
+    sys.stdout.flush()
+except Exception:
+    sys.exit(1)
+' || fail "token response did not contain an access token"
