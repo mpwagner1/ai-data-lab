@@ -16,6 +16,8 @@ HEADERS_SCRIPT = SCRIPTS / "dbx-mcp-headers"
 FAKE_SECRET = "fake-secret-value-123"
 FAKE_CLIENT_ID = "fake-client-id-456"
 FAKE_TOKEN = "tok.en-with.chars~+/="
+# Sits in the token response beside the token, so a copy of the body is found too.
+FAKE_BODY_MARKER = "fake-body-marker-789"
 HOST = "workspace.example.test"
 
 # The values are written into the fake itself, not passed in the environment, so any copy of them
@@ -50,7 +52,7 @@ CREDENTIAL_NAMES = {"client_id", "client_secret", "response", "value", "token", 
 
 
 def _leaked_values(record: str, allowed_line: str | None = None) -> list[str]:
-    """Return the synthetic credentials found anywhere in a raw `env` record.
+    """Return the synthetic values found anywhere in recorded text (env, arguments, stderr).
 
     The whole text is searched, so continuation lines of multi-line variables count too.
     `allowed_line` must be present, and only one copy of it is left out of the search.
@@ -59,7 +61,8 @@ def _leaked_values(record: str, allowed_line: str | None = None) -> list[str]:
     if allowed_line is not None:
         lines.remove(allowed_line)
     raw = "\n".join(lines)
-    return [value for value in (FAKE_SECRET, FAKE_CLIENT_ID, FAKE_TOKEN) if value in raw]
+    values = (FAKE_SECRET, FAKE_CLIENT_ID, FAKE_TOKEN, FAKE_BODY_MARKER)
+    return [value for value in values if value in raw]
 
 
 def _python_records(record_dir: Path, python_calls: int) -> list[tuple[str, str, str | None]]:
@@ -104,7 +107,8 @@ def fake_env(tmp_path: Path) -> dict[str, str]:
     _write_exe(bin_dir / "op", FAKE_OP)
     _write_exe(bin_dir / "curl", FAKE_CURL)
     response = tmp_path / "response.json"
-    response.write_text(json.dumps({"access_token": FAKE_TOKEN, "token_type": "Bearer"}))
+    body = {"access_token": FAKE_TOKEN, "token_type": "Bearer", "echo": FAKE_BODY_MARKER}
+    response.write_text(json.dumps(body))
     return {
         "PATH": f"{bin_dir}:/usr/bin:/bin",
         "DBX_WORKSPACE_HOST": HOST,
@@ -156,6 +160,7 @@ def test_token_happy_path_prints_only_token(fake_env: dict[str, str]) -> None:
     result = _run(TOKEN_SCRIPT, fake_env)
     assert result.returncode == 0, result.stderr
     assert result.stdout == FAKE_TOKEN + "\n"
+    assert result.stderr == ""
 
 
 def test_secret_never_in_curl_argv(fake_env: dict[str, str]) -> None:
@@ -200,6 +205,7 @@ def test_headers_happy_path_is_valid_json(fake_env: dict[str, str]) -> None:
     result = _run(HEADERS_SCRIPT, fake_env)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {"Authorization": f"Bearer {FAKE_TOKEN}"}
+    assert result.stderr == ""
 
 
 def test_headers_prints_nothing_when_token_fails(fake_env: dict[str, str]) -> None:
@@ -299,7 +305,8 @@ def test_inherited_xtrace_does_not_expose_secret(script: Path, fake_env: dict[st
     fake_env["SHELLOPTS"] = "xtrace"
     fake_env["BASH_XTRACEFD"] = "2"
     result = _run(script, fake_env)
-    assert FAKE_SECRET not in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert _leaked_values(result.stderr) == []
     assert FAKE_SECRET not in result.stdout
 
 
@@ -317,7 +324,8 @@ def test_inherited_shell_options_do_not_export_secret(
     assert "PATH=" in seen
     assert "client_secret=" not in seen
     assert "client_id=" not in seen
-    assert FAKE_SECRET not in result.stderr
+    assert _leaked_values(seen) == []
+    assert _leaked_values(result.stderr) == []
 
 
 @pytest.mark.parametrize(("script", "python_calls"), [(TOKEN_SCRIPT, 1), (HEADERS_SCRIPT, 2)])
@@ -333,6 +341,7 @@ def test_inherited_shell_options_do_not_expose_credentials_to_python(
     fake_env["BASH_XTRACEFD"] = "2"
     result = _run(script, fake_env)
     assert result.returncode == 0, result.stderr
+    assert _leaked_values(result.stderr) == []
     _assert_records_clean(_python_records(record_dir, python_calls))
 
 
@@ -359,6 +368,34 @@ def test_caller_exported_names_do_not_expose_credentials(
     records.append(("curl", curl_env.read_text(), None))
     records += _python_records(record_dir, python_calls)
     _assert_records_clean(records)
+
+
+@pytest.mark.parametrize(("script", "python_calls"), [(TOKEN_SCRIPT, 1), (HEADERS_SCRIPT, 2)])
+def test_credentials_never_appear_in_program_arguments(
+    script: Path, python_calls: int, fake_env: dict[str, str], tmp_path: Path
+) -> None:
+    _write_exe(Path(fake_env["PATH"].split(":")[0]) / "python3", FAKE_PYTHON)
+    record_dir = tmp_path / "python_calls"
+    record_dir.mkdir()
+    op_log = tmp_path / "op_log.txt"
+    fake_env["FAKE_PY_DIR"] = str(record_dir)
+    fake_env["FAKE_OP_LOG"] = str(op_log)
+
+    result = _run(script, fake_env)
+
+    assert result.returncode == 0, result.stderr
+    op_args = op_log.read_text()
+    curl_args = Path(fake_env["FAKE_CURL_ARGV"]).read_text()
+    python_args = [record.read_text() for record in sorted(record_dir.glob("*.argv"))]
+    records = [("op", op_args), ("curl", curl_args)]
+    records += [("python3", args) for args in python_args]
+    leaked = [(label, value) for label, args in records for value in _leaked_values(args)]
+    assert leaked == []
+    # Proof that the records above are real: every expected call was seen.
+    assert op_args.count("item get ") == 2
+    assert curl_args.startswith("-q\n")
+    assert len(python_args) == python_calls
+    assert all(args.startswith("-I\n-c\n") for args in python_args)
 
 
 def test_secret_on_a_continuation_line_is_detected() -> None:
