@@ -59,3 +59,9 @@
 
 - Add dependencies only with `uv add`, and commit `uv.lock`.
 - Prefer well-maintained packages; mention new ones in the PR.
+- The `dependency audit` CI job (`scripts/audit_dependencies.py`) checks every tracked lock and
+  requirements file, and the build pins in each `pyproject.toml`, for known vulnerabilities. It
+  fails on anything it cannot audit. Run it with
+  `uv run --locked --only-group ci python scripts/audit_dependencies.py`.
+- To accept an advisory, add `--ignore-vuln <id>` to that command in `.github/workflows/ci.yml`
+  and a matching `ignore-vuln` entry in [risk-register.toml](risk-register.toml).

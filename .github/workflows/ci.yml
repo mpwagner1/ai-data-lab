@@ -198,9 +198,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: uv run --locked --only-group ci zizmor .github
 
+  dependency-audit:
+    name: dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          checksum: c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83
+          python-version: "3.12"
+
+      # Accepted advisories are passed here as options, each listed in docs/risk-register.toml.
+      - name: Audit dependency files for known vulnerabilities
+        run: uv run --locked --only-group ci python scripts/audit_dependencies.py
+
   ci-green:
     name: CI green
-    needs: [ruff, sqlfluff, pytest, actionlint, zizmor]
+    needs: [ruff, sqlfluff, pytest, actionlint, zizmor, dependency-audit]
     # Without always(), a failed dependency would skip this job, and a skipped
     # required check counts as passing.
     if: always()

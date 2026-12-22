@@ -287,3 +287,28 @@ def test_claude_review_skips_pull_requests_opened_by_dependabot() -> None:
     job = _load(WORKFLOWS / "claude-code-review.yml")["jobs"]["claude-review"]
     # The PR author, not `github.actor`: a re-run by a human must still skip.
     assert job["if"] == "github.event.pull_request.user.login != 'dependabot[bot]'"
+
+
+AUDIT_COMMAND = "uv run --locked --only-group ci python scripts/audit_dependencies.py"
+# Accepted advisories may follow the command; the risk register test checks each one.
+ACCEPTED = re.compile(r"(?: --ignore-vuln (?:GHSA|PYSEC|CVE)-[A-Za-z0-9-]+)*")
+AUDIT_JOB = {
+    "name": "dependency audit",
+    "runs-on": "ubuntu-latest",
+    "timeout-minutes": 10,
+    "steps": [
+        CHECKOUT,
+        PYTEST_JOB["steps"][1],
+        {"name": "Audit dependency files for known vulnerabilities", "run": AUDIT_COMMAND},
+    ],
+}
+
+
+def test_dependency_audit_job_is_exactly_as_expected_and_blocks_a_merge() -> None:
+    job = _without_shas(_ci_job("dependency-audit"))
+    *setup, audit = job["steps"]
+    accepted = audit["run"].removeprefix(AUDIT_COMMAND)
+    assert ACCEPTED.fullmatch(accepted)
+    expected = {**audit, "run": audit["run"].removesuffix(accepted)}
+    assert {**job, "steps": [*setup, expected]} == AUDIT_JOB
+    assert "dependency-audit" in _ci_job("ci-green")["needs"]
