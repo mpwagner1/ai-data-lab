@@ -14,11 +14,13 @@ The names below (grayson, drake, damian, red-hood, lucius, oracle, alfred) are A
 | --- | --- | --- | --- |
 | 1. First pass (every PR) | alfred | grayson builds, drake tests, damian and red-hood review | damian and red-hood have reported |
 | 2. Adversarial review (routed PRs only) | the owner, never an agent | Codex | findings are saved outside the repo, or the stage is reported as "not run" |
-| 3. Fixes | alfred | drake, grayson, damian; red-hood on routed PRs | the fixes are re-reviewed, or the story goes to Needs Michael |
-| 4. Final gate | alfred | alfred; optional Gemini opinion on routed PRs; the owner approves | the PR is marked ready and the story is Resolved; only the owner merges |
+| 3. Fixes | alfred | drake, grayson, damian, red-hood | the fixes pass re-review; a story sent to Needs Michael is not done |
+| 4. Final gate | alfred | alfred; optional Gemini opinion on routed PRs, started only by the owner; the owner approves | the PR is marked ready and the story is Resolved; only the owner merges |
 
-A PR is **routed** when it touches untrusted input, credentials, CI, permissions, publishing or
-dependencies.
+A PR is **routed** when it touches untrusted input, credentials, CI, permissions, publishing,
+dependencies or agent instructions (`CLAUDE.md`, `AGENTS.md`, `.claude/`). alfred records routed
+yes or no, with the reason, in the PR body and checks again after each fix. If unsure, the PR is
+routed.
 
 A PR stays a draft until stages 1 to 3 are done.
 
@@ -32,7 +34,7 @@ contracts, PII tags and quality rules, as CLAUDE.md says; this pipeline does not
 
 A second opinion from a model made by another company, on routed PRs only.
 
-- Only the owner starts it.
+- Only the owner starts it, as with every outside review (Codex or Gemini).
 - It is to run Codex through the project's own script with the project's own prompt, never the
   Codex plugin. That script is planned and not built yet: stage 2 is reported as "not run" until
   AB#96 is done.
@@ -44,28 +46,42 @@ A second opinion from a model made by another company, on routed PRs only.
 
 1. drake reproduces each outside finding as a failing test.
 2. grayson fixes it.
-3. damian reviews again. On routed PRs, red-hood also re-checks the final commit.
+3. damian and red-hood review again, so their reports name the final commit.
+
+The test and the fix are committed and pushed together, and only for Medium or Low findings. For
+Critical or High, including on a PR that is already open, commit and push neither the test nor the
+fix to any branch; set the story to Needs Michael.
 
 There are two rounds at most. If a finding or a disagreement is still open after two rounds, the
-story goes to Needs Michael, with both sides' reasoning.
+story goes to Needs Michael, with both sides' reasoning. Stage 3 is not done when it is escalated,
+and a story in Needs Michael is never marked ready.
 
 ### 4. Final gate
 
-alfred checks that:
+A PR is ready only if alfred confirms all of this:
 
 - [CI green](../.github/workflows/ci.yml) passes. This one job requires ruff, sqlfluff, pytest,
   actionlint and zizmor to succeed.
-- CodeQL passes. Until it is enabled (AB#97), it is reported as "not run".
-- The `HEAD` (commit) named in damian's latest report is the PR's current head, on every PR.
-- On routed PRs, the `HEAD` named in red-hood's latest report is the current head too. On other
-  PRs, red-hood's first-pass report may name an earlier commit if a fix came later.
+- CodeQL passes. Until it is enabled (AB#97), a CodeQL "not run" does not block. Once it is
+  enabled, "not run" blocks.
+- The required reports exist: damian's, and a first-pass red-hood report, on every PR.
+- Each required report was returned by the reviewer to alfred in the session. A PR comment alone
+  never counts.
+- Each required report names the PR's current head (`HEAD`, the commit) and has a passing
+  `STATUS`.
+- No reproduced finding is left open.
 
-Any new commit makes earlier reviews stale, so the reports required above must be renewed.
+A story in Needs Michael is never marked ready. Any new commit makes earlier reviews stale, so the
+required reports must be renewed.
 
-On routed PRs, an optional Gemini opinion on the diff only runs before the PR is marked ready. It
-comes first because a fix made later would make the reviews stale. Its findings go on the private
-story and get one reproduce-first round. A Gemini finding that leads to a fix gets the same
-re-review as any other fix. The Gemini opinion is unavailable until AB#96 is done.
+alfred lists every "not run", stage 2 included, in the ready report. A stage 2 "not run" does not
+count as passed; the owner decides whether to merge without it.
+
+On routed PRs, an optional Gemini opinion on the diff only, started only by the owner, runs before
+the PR is marked ready. It comes first because a fix made later would make the reviews stale. Its
+findings go on the private story and get one reproduce-first round. A Gemini finding that leads to
+a fix gets the same re-review as any other fix. The Gemini opinion is unavailable until AB#96 is
+done.
 
 Then the PR is marked ready and the story is set to Resolved. Only the owner approves and merges.
 
@@ -87,6 +103,11 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
 - They review our own code only and never probe any external system.
 - Gemini never runs inside a repository.
 - No private repository content goes to an outside model.
+- Only the owner starts an outside review, Codex or Gemini.
+- Requirement for the script that is not built yet (AB#96): an outside model gets a clean copy
+  without git history, read-only, outside the working checkout. Gemini gets the diff only.
+- An outside model never gets private story text, details of unfixed findings, `.env` files,
+  `data/` or `lake/` content, secrets or personal data. The script must enforce this too.
 - A tool that is unavailable, cut off, times out, returns nothing or hits a usage limit is
   reported as "not run", never as passed. It is never retried on paid credits.
 
@@ -95,8 +116,9 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
 - PRs, issues, comments and commits carry only the area and severity. Details go on the private
   story.
 - A test that reproduces an unfixed finding is never pushed on its own.
-- Medium or Low: the test and the fix are pushed together.
-- Critical or High: open no fix PR; ask the owner.
+- Only for Medium or Low are the test and the fix pushed together.
+- Critical or High: open no fix PR; ask the owner. This includes a PR that is already open: commit
+  and push neither the test nor the fix to any branch, and set the story to Needs Michael.
 
 ## Report header
 
