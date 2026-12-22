@@ -1,0 +1,1 @@
+# Coverage is reported only: neither status can fail a pull request.\ncoverage:\n  status:\n    project:\n      default:\n        informational: true\n    patch:\n      default:\n        informational: true\n

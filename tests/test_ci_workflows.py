@@ -45,12 +45,18 @@ def test_every_checkout_drops_its_credentials() -> None:
                     assert step["with"]["persist-credentials"] is False, path.name
 
 
+# Report-only jobs, left out of the merge gate on purpose.
+NOT_GATED = {"coverage"}
+# The one step allowed to fail without failing its job: (workflow, job, step id).
+NON_BLOCKING_STEPS = {("ci.yml", "coverage", "codecov")}
+
+
 def test_ci_green_needs_every_other_job_and_always_runs() -> None:
     jobs = _load(WORKFLOWS / "ci.yml")["jobs"]
     gate = jobs["ci-green"]
     assert gate["name"] == "CI green"
     assert gate["if"] == "always()"
-    assert set(gate["needs"]) == set(jobs) - {"ci-green"}
+    assert set(gate["needs"]) == set(jobs) - {"ci-green"} - NOT_GATED
 
 
 def test_no_job_or_step_continues_on_error() -> None:
@@ -58,6 +64,8 @@ def test_no_job_or_step_continues_on_error() -> None:
         for name, job in _load(path)["jobs"].items():
             assert "continue-on-error" not in job, f"{path.name}: {name}"
             for step in job.get("steps", []):
+                if (path.name, name, step.get("id")) in NON_BLOCKING_STEPS:
+                    continue
                 assert "continue-on-error" not in step, f"{path.name}: {name}"
 
 
@@ -92,6 +100,58 @@ def test_ci_green_fails_when_any_job_did_not_succeed(result: str) -> None:
 
 def test_ci_green_fails_with_no_results() -> None:
     assert _run_gate({}) != 0
+
+
+def _ci_job(name: str) -> dict[str, Any]:
+    return _load(WORKFLOWS / "ci.yml")["jobs"][name]
+
+
+def _step_using(job: str, action: str) -> dict[str, Any]:
+    steps = [s for s in _ci_job(job)["steps"] if s.get("uses", "").startswith(f"{action}@")]
+    assert len(steps) == 1, action
+    return steps[0]
+
+
+def test_only_the_coverage_job_can_request_an_oidc_token() -> None:
+    jobs = _load(WORKFLOWS / "ci.yml")["jobs"]
+    with_token = [
+        name for name, job in jobs.items() if "id-token" in (job.get("permissions") or {})
+    ]
+    assert with_token == ["coverage"]
+    assert jobs["coverage"]["permissions"] == {"contents": "read", "id-token": "write"}
+
+
+def test_coverage_job_runs_no_project_code() -> None:
+    run_scripts = [step["run"] for step in _ci_job("coverage")["steps"] if "run" in step]
+    assert len(run_scripts) == 1
+    assert run_scripts[0].startswith('echo "::warning::')
+
+
+def test_coverage_upload_is_keyless() -> None:
+    step = _step_using("coverage", "codecov/codecov-action")
+    assert step["with"]["use_oidc"] is True
+    assert "token" not in step["with"]
+    assert "secrets." not in json.dumps(_ci_job("coverage"))
+
+
+def test_pytest_job_still_blocks_a_merge() -> None:
+    job = _ci_job("pytest")
+    assert "pytest" in _ci_job("ci-green")["needs"]
+    assert "if" not in job and "permissions" not in job
+    tests = [step for step in job["steps"] if step.get("name") == "Run tests"]
+    assert len(tests) == 1
+    # One plain command: no `if`, and nothing after it that could swallow a failure.
+    assert set(tests[0]) == {"name", "run"}
+    assert tests[0]["run"] == "uv run --locked pytest --cov --cov-report=term --cov-report=xml"
+
+
+def test_coverage_report_is_handed_over_as_a_short_lived_artifact() -> None:
+    sent = _step_using("pytest", "actions/upload-artifact")["with"]
+    received = _step_using("coverage", "actions/download-artifact")["with"]
+    assert sent["path"] == "coverage.xml"
+    assert sent["retention-days"] == 1
+    assert received["name"] == sent["name"]
+    assert _ci_job("coverage")["needs"] == "pytest"
 
 
 TRIGGER_PAYLOADS = {

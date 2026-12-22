@@ -91,7 +91,62 @@ jobs:
         run: uv sync --locked
 
       - name: Run tests
-        run: uv run --locked pytest
+        run: uv run --locked pytest --cov --cov-report=term --cov-report=xml
+
+      # Hands the report to the coverage job, so this job needs no extra permission.
+      - name: Keep the coverage report for the upload job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: coverage.xml
+          retention-days: 1
+          # A re-run must not fail this blocking job because the name is taken.
+          overwrite: true
+
+  # Report only: not in the ci-green needs list, and a failed upload stays green.
+  # Sign-in is GitHub's OIDC token, so no Codecov secret is stored. Fork pull requests get
+  # no OIDC token; the action detects a fork and uploads without one.
+  coverage:
+    name: coverage upload
+    needs: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Codecov matches the report to the tracked file names. No project code runs here.
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Outside the checkout, so the artifact cannot add or replace files in it.
+      - name: Fetch the coverage report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-report
+          path: ${{ runner.temp }}/coverage
+
+      # The only non-blocking step: Codecov or OIDC being unavailable must not turn the
+      # run red. fail_ci_if_error keeps the failure visible to the warning step below.
+      - name: Upload to Codecov
+        id: codecov
+        continue-on-error: true
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          fail_ci_if_error: true
+          files: ${{ runner.temp }}/coverage/coverage.xml
+          disable_search: true
+          plugins: noop
+          disable_telem: true
+          # The action's default is the newest CLI; pin it. Dependabot does not bump this.
+          version: v11.3.2
+
+      - name: Warn when the upload failed
+        if: steps.codecov.outcome == 'failure'
+        run: echo "::warning::Coverage was not uploaded to Codecov. See the upload step log."
 
   actionlint:
     name: actionlint
