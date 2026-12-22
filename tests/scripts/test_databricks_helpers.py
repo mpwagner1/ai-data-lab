@@ -4,6 +4,7 @@ import json
 import os
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -17,11 +18,13 @@ FAKE_CLIENT_ID = "fake-client-id-456"
 FAKE_TOKEN = "tok.en-with.chars~+/="
 HOST = "workspace.example.test"
 
-FAKE_OP = """#!/bin/bash
-[ -z "${FAKE_OP_LOG:-}" ] || printf '%s\\n' "$*" >> "$FAKE_OP_LOG"
+# The values are written into the fake itself, not passed in the environment, so any copy of them
+# found in a child's environment was put there by the scripts under test.
+FAKE_OP = f"""#!/bin/bash
+[ -z "${{FAKE_OP_LOG:-}}" ] || printf '%s\\n' "$*" >> "$FAKE_OP_LOG"
 case "$*" in
-  *label=client_id*) printf '%s\\n' "$FAKE_CLIENT_ID" ;;
-  *label=client_secret*) printf '%s\\n' "$FAKE_CLIENT_SECRET" ;;
+  *label=client_id*) printf '%s\\n' '{FAKE_CLIENT_ID}' ;;
+  *label=client_secret*) printf '%s\\n' '{FAKE_SECRET}' ;;
   *) exit 1 ;;
 esac
 """
@@ -33,6 +36,16 @@ cat > "$FAKE_CURL_STDIN"
 cat "$FAKE_CURL_RESPONSE"
 exit "${FAKE_CURL_EXIT:-0}"
 """
+
+# Records what each python3 process receives, then runs the real interpreter.
+FAKE_PYTHON = f"""#!/bin/bash
+env > "$FAKE_PY_DIR/$$.env"
+printf '%s\\n' "$@" > "$FAKE_PY_DIR/$$.argv"
+exec '{sys.executable}' "$@"
+"""
+
+# Shell variables in the scripts that hold a credential or something derived from one.
+CREDENTIAL_NAMES = {"client_id", "client_secret", "response", "value", "token", "DBX_TOKEN"}
 
 
 def _write_exe(path: Path, body: str) -> None:
@@ -52,8 +65,6 @@ def fake_env(tmp_path: Path) -> dict[str, str]:
         "PATH": f"{bin_dir}:/usr/bin:/bin",
         "DBX_WORKSPACE_HOST": HOST,
         "DBX_SP_OP_ITEM": "fake-item",
-        "FAKE_CLIENT_ID": FAKE_CLIENT_ID,
-        "FAKE_CLIENT_SECRET": FAKE_SECRET,
         "FAKE_CURL_ARGV": str(tmp_path / "curl_argv.txt"),
         "FAKE_CURL_STDIN": str(tmp_path / "curl_stdin.txt"),
         "FAKE_CURL_RESPONSE": str(response),
@@ -235,7 +246,33 @@ def test_inherited_shell_options_do_not_export_secret(
     assert result.returncode == 0, result.stderr
     seen = child_env.read_text()
     assert "PATH=" in seen
-    # The fixture's own FAKE_CLIENT_SECRET feeds the fake op, so look for the script's variables.
     assert "client_secret=" not in seen
     assert "client_id=" not in seen
     assert FAKE_SECRET not in result.stderr
+
+
+@pytest.mark.parametrize(("script", "python_calls"), [(TOKEN_SCRIPT, 1), (HEADERS_SCRIPT, 2)])
+@pytest.mark.parametrize("option", ["allexport", "verbose", "allexport:verbose", "xtrace"])
+def test_inherited_shell_options_do_not_expose_credentials_to_python(
+    script: Path, python_calls: int, option: str, fake_env: dict[str, str], tmp_path: Path
+) -> None:
+    _write_exe(Path(fake_env["PATH"].split(":")[0]) / "python3", FAKE_PYTHON)
+    record_dir = tmp_path / "python_calls"
+    record_dir.mkdir()
+    fake_env["FAKE_PY_DIR"] = str(record_dir)
+    fake_env["SHELLOPTS"] = option
+    fake_env["BASH_XTRACEFD"] = "2"
+    result = _run(script, fake_env)
+    assert result.returncode == 0, result.stderr
+    records = sorted(record_dir.glob("*.env"))
+    assert len(records) == python_calls
+    for record in records:
+        env = dict(line.split("=", 1) for line in record.read_text().splitlines() if "=" in line)
+        assert "PATH" in env
+        # The headers JSON builder is meant to receive the token in DBX_TOKEN, and only there.
+        if "Authorization" in record.with_suffix(".argv").read_text():
+            assert env.pop("DBX_TOKEN", None) == FAKE_TOKEN
+        assert CREDENTIAL_NAMES.isdisjoint(env)
+        dumped = "\n".join(f"{name}={value}" for name, value in env.items())
+        for synthetic in (FAKE_SECRET, FAKE_CLIENT_ID, FAKE_TOKEN):
+            assert synthetic not in dumped
