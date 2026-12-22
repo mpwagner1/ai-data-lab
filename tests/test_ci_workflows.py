@@ -107,52 +107,151 @@ def _ci_job(name: str) -> dict[str, Any]:
     return _load(WORKFLOWS / "ci.yml")["jobs"][name]
 
 
-def _step_using(job: str, action: str) -> dict[str, Any]:
-    steps = [s for s in _ci_job(job)["steps"] if s.get("uses", "").startswith(f"{action}@")]
-    assert len(steps) == 1, action
-    return steps[0]
-
-
-def test_only_the_coverage_job_can_request_an_oidc_token() -> None:
-    jobs = _load(WORKFLOWS / "ci.yml")["jobs"]
-    with_token = [
-        name for name, job in jobs.items() if "id-token" in (job.get("permissions") or {})
+def _without_shas(job: dict[str, Any]) -> dict[str, Any]:
+    """Drop each action's SHA, so a version bump does not have to edit the expected jobs."""
+    steps = [
+        {**step, "uses": step["uses"].partition("@")[0]} if "uses" in step else step
+        for step in job["steps"]
     ]
-    assert with_token == ["coverage"]
-    assert jobs["coverage"]["permissions"] == {"contents": "read", "id-token": "write"}
+    return {**job, "steps": steps}
 
 
-def test_coverage_job_runs_no_project_code() -> None:
-    run_scripts = [step["run"] for step in _ci_job("coverage")["steps"] if "run" in step]
-    assert len(run_scripts) == 1
-    assert run_scripts[0].startswith('echo "::warning::')
+CHECKOUT = {
+    "name": "Checkout repository",
+    "uses": "actions/checkout",
+    "with": {"persist-credentials": False},
+}
+# Exact on purpose: any added step, input, env, condition or permission needs a change here.
+PYTEST_JOB = {
+    "name": "pytest",
+    "runs-on": "ubuntu-latest",
+    "timeout-minutes": 15,
+    "steps": [
+        CHECKOUT,
+        {
+            "name": "Set up uv",
+            "uses": "astral-sh/setup-uv",
+            "with": {
+                "version": "0.13.7",
+                "checksum": "c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83",
+                "python-version": "3.12",
+            },
+        },
+        {"name": "Install locked dependencies", "run": "uv sync --locked"},
+        {
+            "name": "Run tests",
+            "run": "uv run --locked pytest --cov --cov-report=term --cov-report=xml",
+        },
+        {
+            "name": "Keep the coverage report for the upload job",
+            "uses": "actions/upload-artifact",
+            "with": {
+                "name": "coverage-report",
+                "path": "coverage.xml",
+                "retention-days": 1,
+                "overwrite": True,
+            },
+        },
+    ],
+}
+COVERAGE_JOB = {
+    "name": "coverage upload",
+    "needs": "pytest",
+    "runs-on": "ubuntu-latest",
+    "timeout-minutes": 5,
+    "permissions": {"contents": "read"},
+    "steps": [
+        CHECKOUT,
+        {
+            "name": "Fetch the coverage report",
+            "uses": "actions/download-artifact",
+            "with": {"name": "coverage-report", "path": "${{ runner.temp }}/coverage"},
+        },
+        {
+            "name": "Upload to Codecov",
+            "id": "codecov",
+            "continue-on-error": True,
+            "uses": "codecov/codecov-action",
+            "with": {
+                "token": "${{ secrets.CODECOV_TOKEN }}",
+                "fail_ci_if_error": True,
+                "files": "${{ runner.temp }}/coverage/coverage.xml",
+                "disable_search": True,
+                "plugins": "noop",
+                "disable_telem": True,
+                "version": "v11.3.2",
+            },
+        },
+        {
+            "name": "Warn when the upload failed",
+            "if": "steps.codecov.outcome == 'failure'",
+            "env": {"CC_TOKEN": ""},
+            "run": (
+                'echo "::warning::Coverage was not uploaded to Codecov. See the upload step log."'
+            ),
+        },
+    ],
+}
 
 
-def test_coverage_upload_is_keyless() -> None:
-    step = _step_using("coverage", "codecov/codecov-action")
-    assert step["with"]["use_oidc"] is True
-    assert "token" not in step["with"]
-    assert "secrets." not in json.dumps(_ci_job("coverage"))
-
-
-def test_pytest_job_still_blocks_a_merge() -> None:
-    job = _ci_job("pytest")
+def test_pytest_job_is_exactly_as_expected_and_blocks_a_merge() -> None:
+    assert _without_shas(_ci_job("pytest")) == PYTEST_JOB
     assert "pytest" in _ci_job("ci-green")["needs"]
-    assert "if" not in job and "permissions" not in job
-    tests = [step for step in job["steps"] if step.get("name") == "Run tests"]
-    assert len(tests) == 1
-    # One plain command: no `if`, and nothing after it that could swallow a failure.
-    assert set(tests[0]) == {"name", "run"}
-    assert tests[0]["run"] == "uv run --locked pytest --cov --cov-report=term --cov-report=xml"
 
 
-def test_coverage_report_is_handed_over_as_a_short_lived_artifact() -> None:
-    sent = _step_using("pytest", "actions/upload-artifact")["with"]
-    received = _step_using("coverage", "actions/download-artifact")["with"]
-    assert sent["path"] == "coverage.xml"
-    assert sent["retention-days"] == 1
-    assert received["name"] == sent["name"]
-    assert _ci_job("coverage")["needs"] == "pytest"
+def test_coverage_job_is_exactly_as_expected() -> None:
+    assert _without_shas(_ci_job("coverage")) == COVERAGE_JOB
+
+
+def test_ci_workflow_has_no_extra_top_level_settings() -> None:
+    workflow = _load(WORKFLOWS / "ci.yml")
+    # YAML 1.1 reads the `on` key as the boolean True. A workflow `env` would reach every job.
+    assert set(workflow) == {"name", True, "permissions", "defaults", "jobs"}
+    assert workflow["defaults"] == {"run": {"shell": "bash"}}
+
+
+CLAUDE_PERMISSIONS = {"contents": "read", "pull-requests": "read", "issues": "read"}
+JOB_PERMISSIONS = {
+    ("ci.yml", "coverage"): {"contents": "read"},
+    ("ci.yml", "ci-green"): {},
+    ("claude.yml", "claude"): {**CLAUDE_PERMISSIONS, "id-token": "write", "actions": "read"},
+    ("claude-code-review.yml", "claude-review"): {**CLAUDE_PERMISSIONS, "id-token": "write"},
+}
+
+
+def test_job_permissions_are_exactly_as_expected() -> None:
+    found = {
+        (path.name, name): job["permissions"]
+        for path in _workflow_files()
+        for name, job in _load(path)["jobs"].items()
+        if "permissions" in job
+    }
+    assert found == JOB_PERMISSIONS
+
+
+def _secret_uses(node: object, trail: tuple[str, ...] = ()) -> list[tuple[str, str]]:
+    """Every (location, value) that names the secrets context or passes secrets on."""
+    if isinstance(node, dict):
+        return [
+            use for key, value in node.items() for use in _secret_uses(value, (*trail, str(key)))
+        ]
+    if isinstance(node, list):
+        return [use for item in node for use in _secret_uses(item, trail)]
+    named = re.search(r"\bsecrets\b", str(node), re.IGNORECASE)
+    passed_on = bool(trail) and trail[-1] == "secrets"
+    return [(".".join(trail), str(node))] if named or passed_on else []
+
+
+def test_each_secret_is_used_only_where_expected() -> None:
+    found = {path.name: uses for path in _workflow_files() if (uses := _secret_uses(_load(path)))}
+    claude = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
+    assert found == {
+        "ci.yml": [("jobs.coverage.steps.with.token", "${{ secrets.CODECOV_TOKEN }}")],
+        "claude.yml": [("jobs.claude.steps.with.claude_code_oauth_token", claude)],
+        "claude-code-review.yml": [
+            ("jobs.claude-review.steps.with.claude_code_oauth_token", claude)
+        ],
+    }
 
 
 def test_codecov_statuses_cannot_fail_a_pull_request() -> None:

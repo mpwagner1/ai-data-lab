@@ -104,8 +104,8 @@ jobs:
           overwrite: true
 
   # Report only: not in the ci-green needs list, and a failed upload stays green.
-  # Sign-in is GitHub's OIDC token, so no Codecov secret is stored. Fork pull requests get
-  # no OIDC token; the action detects a fork and uploads without one.
+  # Sign-in is the CODECOV_TOKEN repository secret, given only to the upload step. Fork and
+  # Dependabot pull requests cannot read it, so their runs have an empty token.
   coverage:
     name: coverage upload
     needs: pytest
@@ -113,7 +113,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      id-token: write
     steps:
       # Codecov matches the report to the tracked file names. No project code runs here.
       - name: Checkout repository
@@ -128,14 +127,14 @@ jobs:
           name: coverage-report
           path: ${{ runner.temp }}/coverage
 
-      # The only non-blocking step: Codecov or OIDC being unavailable must not turn the
+      # The only non-blocking step: Codecov being unavailable must not turn the
       # run red. fail_ci_if_error keeps the failure visible to the warning step below.
       - name: Upload to Codecov
         id: codecov
         continue-on-error: true
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          use_oidc: true
+          token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
           files: ${{ runner.temp }}/coverage/coverage.xml
           disable_search: true
@@ -146,6 +145,9 @@ jobs:
 
       - name: Warn when the upload failed
         if: steps.codecov.outcome == 'failure'
+        # The action leaves the token in the job environment; this step does not need it.
+        env:
+          CC_TOKEN: ""
         run: echo "::warning::Coverage was not uploaded to Codecov. See the upload step log."
 
   actionlint:
