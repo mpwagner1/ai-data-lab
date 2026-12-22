@@ -104,8 +104,8 @@ jobs:
           overwrite: true
 
   # Report only: not in the ci-green needs list, and a failed upload stays green.
-  # Sign-in is the CODECOV_TOKEN repository secret, given only to the upload step. Fork and
-  # Dependabot pull requests cannot read it, so their runs have an empty token.
+  # Sign-in is the CODECOV_TOKEN secret, given only to the upload step. Fork pull requests
+  # cannot read it. Dependabot runs read the separate Dependabot secret of the same name.
   coverage:
     name: coverage upload
     needs: pytest
