@@ -48,9 +48,10 @@ A second opinion from a model made by another company, on routed PRs only.
 2. grayson fixes it.
 3. damian and red-hood review again, so their reports name the final commit.
 
-The test and the fix are committed and pushed together, and only for Medium or Low findings. For
-Critical or High, including on a PR that is already open, commit and push neither the test nor the
-fix to any branch; set the story to Needs Michael.
+For security findings, the test and the fix are committed and pushed together, and only for Medium
+or Low ones. For a Critical or High security finding, including on a PR that is already open, commit
+and push neither the test nor the fix to any branch; set the story to Needs Michael. Ordinary bugs
+(not security findings), of any severity, are fixed in the PR in the normal way.
 
 There are two rounds at most. If a finding or a disagreement is still open after two rounds, the
 story goes to Needs Michael, with both sides' reasoning. Stage 3 is not done when it is escalated,
@@ -115,10 +116,13 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
 
 - PRs, issues, comments and commits carry only the area and severity. Details go on the private
   story.
-- A test that reproduces an unfixed finding is never pushed on its own.
-- Only for Medium or Low are the test and the fix pushed together.
-- Critical or High: open no fix PR; ask the owner. This includes a PR that is already open: commit
-  and push neither the test nor the fix to any branch, and set the story to Needs Michael.
+- A test that reproduces an unfixed security finding is never pushed on its own.
+- Only for Medium or Low security findings are the test and the fix pushed together.
+- Critical or High security finding: open no fix PR; ask the owner. This includes a PR that is
+  already open: commit and push neither the test nor the fix to any branch, and set the story to
+  Needs Michael.
+- These limits are for security findings only. Ordinary bugs of any severity are fixed in the PR in
+  the normal way.
 
 ## Report header
 

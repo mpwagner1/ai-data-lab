@@ -100,8 +100,11 @@ The four stages, who starts each and what is not in place yet: [`docs/REVIEW.md`
 - `alfred` lists every "not run", stage 2 included, in the ready report; the owner decides whether to merge without it.
 - CodeQL "not run" does not block until CodeQL is enabled (AB#97); after that it blocks.
 - Stage 2 and the Gemini opinion are not run until AB#96 is done, and no outside review runs before AB#98 is done.
-- A test for an unfixed finding is never pushed without its fix; test and fix go together only for Medium or Low.
-- Critical or High, open PRs included: commit and push neither test nor fix to any branch; set Needs Michael.
+- A test for an unfixed security finding is never pushed without its fix; test and fix go together only for Medium or Low security findings.
+- Critical or High security finding, open PRs included: commit and push neither test nor fix to any branch; set Needs Michael.
+- Ordinary bugs (not security findings), of any severity, are fixed in the PR in the normal way.
+- Defect checklist (trial): the builder goes through it before the first review; the first review answers each item found, clear or not applicable; later rounds check only the listed findings and what the fix touched.
+- Gemini findings go on the private story and get one reproduce-first round; any fix gets the same re-review as other fixes.
 
 ## Approvals, reviews and security findings
 
@@ -110,6 +113,6 @@ The four stages, who starts each and what is not in place yet: [`docs/REVIEW.md`
 - After two failed review rounds on the same class of finding, stop that item and set it to Needs Michael.
 - A work item or PR is ready only when CI is green and every required report (`damian`, and a first-pass `red-hood` on every PR) was returned to `alfred` in the session (a PR comment alone never counts), names the PR's current head, has a passing status and leaves no reproduced finding open. A story in Needs Michael is never marked ready. Any new commit makes earlier reviews stale.
 - This repo is public. For a security finding, public issues, PRs, comments and commits carry only the area and severity. Full details go in a comment on the private Azure DevOps story.
-- Critical or High finding: open no fix PR; set Needs Michael. Medium or Low: a fix PR with its test is fine.
+- Critical or High security finding: open no fix PR; set Needs Michael. Medium or Low security finding: a fix PR with its test is fine.
 
 @AGENTS.md
