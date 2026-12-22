@@ -218,3 +218,18 @@
 | 2026-12-02 | n/a | oracle | Sonnet | AB#69: keep the latest load, not the earliest, after a forced reload (two notes; query tested on a made-up double load). Story set to Needs Michael for the owner's hand items. |
 | 2026-12-15 | #186 | oracle, grayson, damian | Sonnet | AB#71: docs pass (README, BRONZE, DATA_MODELING, Superstore slice). PR 187 PASS at a50f4ea with two cosmetic nits. Merged. |
 | 2026-12-15 | n/a | oracle | Sonnet | sync-brain for PRs 183 and 187: Changelog, CONTEXT current state, The Court of Owls. Audit clean; CONTEXT 3,788 words. These rows were added in one batch, not at each dispatch. |
+| 2026-12-15 | #188 | damian | Sonnet | PR 189: eleven late log rows. PASS at 7f4f936. Merged 2026-12-20. |
+| 2026-12-19 | #190 | damian | Sonnet | AB#72, PR 191: ADR 0003 amended for the Gen2 test storage account. PASS at 4fb3fcf, then PASS at cced82a after the owner added shared key access off. Merged 2026-12-20. |
+| 2026-12-20 | #193 | damian | Sonnet | AB#73, PR 194: Databricks and Safety rules in CLAUDE.md, plus the setup plan. PASS at 5f0621d. Merged. |
+| 2026-12-20 | #195 | damian | Sonnet | AB#74, PR 196: docs/DATABRICKS.md. PASS at 58e8eb0 with two Low wording items; one fixed at the owner's request, one kept. PASS at f927a5b. Merged. |
+| 2026-12-20 | #197 | damian | Sonnet | AB#75, PR 198: Databricks helper scripts. PASS at a2be430 with three Low items, fixed later. |
+| 2026-12-21 | #197 | red-hood | Sonnet | PR 198 round 3 at 96410a9: the fix is right by reading, not reproduced. Auto mode denied the test harness twice; not retried. Set to Needs Michael. |
+| 2026-12-22 | #197 | grayson | Sonnet | PR 198: tests now check what python3 receives (a3d45e5). The owner chose this option. |
+| 2026-12-22 | #197 | damian | Sonnet | PR 198 PASS at a3d45e5 with two Low items. Paused for the owner, who approved one more round. |
+| 2026-12-22 | n/a | damian | Sonnet | AB#46: Dependabot PRs 154, 156, 157, 158, 159, 160, 185 and 192 reviewed; no problem in any diff. 156, 158 and 160 needed fresh CI. The owner merged 157, 159, 185, 154 and 192. |
+| 2026-12-22 | #197 | grayson | Sonnet | PR 198: both Low items fixed (1862f9f). |
+| 2026-12-22 | #197 | red-hood | Sonnet | PR 198 PASS at 1862f9f. Three Low test items moved to AB#88. |
+| 2026-12-22 | #197 | damian | Sonnet | PR 198 PASS at 1862f9f. One Low item added to AB#88. Merged. |
+| 2026-12-22 | #199 | lucius | Sonnet | AB#87, PR 200: skip the Claude review on pull requests opened by Dependabot (613e988). |
+| 2026-12-22 | #199 | damian | Sonnet | PR 200 PASS at 613e988. No Claude review ran, because the PR changes its own workflow file. |
+| 2026-12-22 | n/a | Alfred | Opus | These rows were added in one batch, not at each dispatch. For PRs 189, 191, 194 and 196, and for the first version and first two fix rounds of PR 198, the building agent and any red-hood rounds before round 3 are not listed, because no dispatch record was found. |
