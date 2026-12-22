@@ -115,3 +115,9 @@ def test_claude_job_requires_a_trusted_author_on_every_trigger() -> None:
             f"github.event.{payload}.author_association) && "
         )
         assert sum(clause.startswith(guarded_start) for clause in clauses) == 1, event
+
+
+def test_claude_review_skips_pull_requests_opened_by_dependabot() -> None:
+    job = _load(WORKFLOWS / "claude-code-review.yml")["jobs"]["claude-review"]
+    # The PR author, not `github.actor`: a re-run by a human must still skip.
+    assert job["if"] == "github.event.pull_request.user.login != 'dependabot[bot]'"
