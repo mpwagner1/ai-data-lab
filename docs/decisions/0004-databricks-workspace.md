@@ -1,7 +1,7 @@
 # 0004: Databricks workspace with keyless storage and read-only agent access
 
 Date: 2026-12-22
-Status: Proposed. Plan: `docs/plans/2026-12-20-databricks-setup.md`.
+Status: Accepted (approved by the owner 2026-12-22). Plan: `docs/plans/2026-12-20-databricks-setup.md`.
 
 ## Context
 
@@ -53,7 +53,7 @@ Databricks bronze-to-silver slice follows and reuses the same contract,
 - The one 2X-Small SQL warehouse stops after 5 minutes idle. That setting limits idle time, not total
   run time or spend.
 - There will be two silver builds, local and Databricks, to keep in step through the shared contract.
-- Open owner checks: one access-grant check and the budget alert, both tracked on the board.
+- The owner has a budget alert on the Databricks resource group. It warns but does not stop spend.
 
 ## Not built
 
@@ -65,19 +65,15 @@ Databricks bronze-to-silver slice follows and reuses the same contract,
 
 ## Alternatives considered
 
-The sources do not record that the owner weighed each of these. Text marked "drafting" is reasoning
-added while writing this record.
-
-- **The owner's login, or the `databricks` CLI.** No extra identity to set up (drafting), but
-  both act as an admin, so an agent mistake could do far more.
+- **The owner's login, or the `databricks` CLI.** No extra identity to set up, but both act as an
+  admin, so an agent mistake could do far more.
 - **A personal access token.** Simple to set up, but it is a secret to store and renew, and it acts
-  as whoever it was issued to (drafting).
+  as whoever it was issued to.
 - **Account keys or SAS tokens for storage.** Shared key access is disabled, so account keys and
-  key-based SAS cannot be used. Another kind of SAS would still be a secret to pass around and renew
-  (drafting).
+  key-based SAS cannot be used. Another kind of SAS would still be a secret to pass around and renew.
 - **Letting agents write.** It would let agents build tables themselves, but a mistake could then
-  change data, and reading is all they need today (drafting).
+  change data, and reading is all they need today.
 - **A self-hosted MCP server or a SQL driver.** More control and no reliance on a preview feature,
-  but it is more code to build, secure and keep running (drafting).
+  but it is more code to build, secure and keep running.
 - **Staying local with DuckDB only.** No cloud cost or secret, but no practice with Unity Catalog,
-  grants or serverless compute (drafting).
+  grants or serverless compute.

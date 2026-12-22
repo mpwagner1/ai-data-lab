@@ -48,14 +48,17 @@ changing anything.
 Agents do not use the owner's login. They run as the service principal `claude-agents`:
 
 - **Not an admin.** Entitlements: Databricks SQL access and workspace access, nothing more.
-- **OAuth scopes:** `sql` and `unity-catalog:read`. Read only by design.
+- **OAuth scopes:** `sql` and `unity-catalog:read`. They narrow what a token can be used for. The
+  grants below are what keep the identity from changing data.
 - **Secret:** a client secret that lasts 90 days, kept in the owner's password manager. It is never
   in the repo. Rotation is due two weeks before expiry and is tracked on the board.
 - **Grants:** `USE` and `SELECT` on catalog `lab`; `Can use` on the one 2X-Small warehouse
   (`<warehouse-id>`).
 
-Why a separate identity: the owner's login is an admin. A separate, narrow identity means an agent
-mistake can read `lab` and nothing else, and the audit trail (section 7) shows exactly what it did.
+Why a separate identity: the owner's login is an admin. A separate, narrow identity is limited by
+its grants (`USE` and `SELECT` on `lab`, `Can use` on one warehouse), so an agent mistake is limited
+too, and the audit trail (section 7) shows exactly what it did. The owner checked on 2026-12-22 that
+the identity has no grant on the landing external location; no agent has verified this.
 
 ## 4. How agents reach Databricks
 

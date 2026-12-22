@@ -47,11 +47,10 @@ The helper runs each time the connection starts, so the token is always fresh.
 
 ## Why the scope is narrow
 
-The token request asks for `sql` and `unity-catalog:read` only. A service principal secret with
-limited scopes is rejected by tools that ask for `all-apis`, so this keeps the identity read-only
-even if the script were misused. The client secret is sent to curl on stdin, never as an argument,
-because process arguments are visible to every user on the machine. The token and secret are never
-written to disk or a log.
+The token request asks for `sql` and `unity-catalog:read` only. The narrow scopes limit what the
+token is for; read-only access rests on the identity's grants, not on the scopes or this script. The
+client secret is sent to curl on stdin, never as an argument, because process arguments are visible
+to every user on the machine. The token and secret are never written to disk or a log.
 
 ## Installed copies are separate
 
