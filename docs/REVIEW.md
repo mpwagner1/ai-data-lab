@@ -33,8 +33,9 @@ contracts, PII tags and quality rules, as CLAUDE.md says; this pipeline does not
 A second opinion from a model made by another company, on routed PRs only.
 
 - Only the owner starts it.
-- It runs Codex through the project's own script with the project's own prompt, not the Codex
-  plugin.
+- It is to run Codex through the project's own script with the project's own prompt, never the
+  Codex plugin. That script is planned and not built yet: stage 2 is reported as "not run" until
+  AB#96 is done.
 - At most 3 Codex reviews a day.
 - It always comes after red-hood and never replaces it.
 - Findings are saved outside the repo.
@@ -45,8 +46,8 @@ A second opinion from a model made by another company, on routed PRs only.
 2. grayson fixes it.
 3. damian reviews again. On routed PRs, red-hood also re-checks the final commit.
 
-There are two rounds at most. After that the story goes to Needs Michael, with both sides'
-reasoning. The same applies to any disagreement that two rounds do not settle.
+There are two rounds at most. If a finding or a disagreement is still open after two rounds, the
+story goes to Needs Michael, with both sides' reasoning.
 
 ### 4. Final gate
 
@@ -64,7 +65,7 @@ Any new commit makes earlier reviews stale, so the reports required above must b
 On routed PRs, an optional Gemini opinion on the diff only runs before the PR is marked ready. It
 comes first because a fix made later would make the reviews stale. Its findings go on the private
 story and get one reproduce-first round. A Gemini finding that leads to a fix gets the same
-re-review as any other fix.
+re-review as any other fix. The Gemini opinion is unavailable until AB#96 is done.
 
 Then the PR is marked ready and the story is set to Resolved. Only the owner approves and merges.
 
@@ -123,12 +124,14 @@ the listed findings and what the fix touched.
 10. **CI:** are permissions as small as possible, and actions and tools pinned?
 11. **Tests:** does a test fail when the check it covers is removed?
 12. **Docs:** do they match what the code does?
+13. **Same rule, several files:** when a rule is stated in more than one file, do the files agree?
 
 ## Not in place yet
 
 | Missing | Tracked in | What it means today |
 | --- | --- | --- |
 | CodeQL is not enabled | AB#97 | The CodeQL check in stage 4 does not run |
-| The Codex and Gemini script does not exist | AB#96 | Stage 2 is "not run" unless the owner arranges it |
-| The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own |
+| The Codex and Gemini script does not exist | AB#96 | Stage 2 is "not run", and the stage 4 Gemini opinion is unavailable |
+| Training and paid-credit settings on the outside accounts are not confirmed | AB#98 | No outside review runs before they are confirmed |
+| The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |
 | The CI vulnerability audit is not built | AB#94 | CI green includes no dependency vulnerability audit |
