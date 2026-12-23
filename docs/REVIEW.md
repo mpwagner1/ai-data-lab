@@ -83,19 +83,6 @@ until the sandbox has been tested again and the version in the script changed.
 Repeat the [keychain check](#keychain-check-settled-2026-12-22) after a Codex update or a major
 macOS update. The script does not check the macOS version, so the owner has to remember that one.
 
-#### Keychain check: settled 2026-12-22
-
-The owner accepted this result on 2026-12-22. It was tested with the script's own settings from
-`main`, codex-cli 0.172.0 and macOS 27.3.1, on a made-up login keychain entry that was deleted
-afterwards.
-
-- A command run through `codex sandbox` could not read the entry with the macOS `security` tool,
-  whether or not it named the keychain. The same read worked outside the sandbox.
-- The sandbox also refused access to the keychain file.
-- Not tested: a program that asks the keychain service directly, other macOS versions and other
-  password stores.
-- This was a separate test. The script's sandbox proof does not repeat it on each run.
-
 Limits of what it protects against:
 
 - Only the commands Codex runs are confined, not the Codex program itself. Codex can read your
@@ -114,6 +101,19 @@ Limits of what it protects against:
 - The typed confirmation, the `CLAUDECODE` check and the comparison with `main` stop accidents,
   not an agent with a shell, which can get past them. The rule that no agent starts an outside
   review still applies.
+
+#### Keychain check: settled 2026-12-22
+
+The owner accepted this result on 2026-12-22. It was tested with the script's own settings from
+`main`, codex-cli 0.172.0 and macOS 27.3.1, on a made-up login keychain entry that was deleted
+afterwards.
+
+- A command run through `codex sandbox` could not read the entry with the macOS `security` tool,
+  whether or not it named the keychain. The same read worked outside the sandbox.
+- The sandbox also refused access to the keychain file.
+- Not tested: a program that asks the keychain service directly, other macOS versions and other
+  password stores.
+- This was a separate test. The script's sandbox proof does not repeat it on each run.
 
 ### 3. Fixes
 
