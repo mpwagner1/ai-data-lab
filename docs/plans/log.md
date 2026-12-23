@@ -390,3 +390,7 @@
 | 2026-12-22 | #232 | damian | Sonnet | First review of PR 233 dispatched at 7a96afd. |
 | 2026-12-22 | #232 | damian | Sonnet | PR 233 at 7a96afd: PASS, one Low (outdated line in the plan). Alfred fixes it, with the stage 3 row accepted on PR 226. |
 | 2026-12-22 | #232 | damian, red-hood | Sonnet | PR 233 fix round 1: narrow re-review by damian, then first review by red-hood. Results go in the next log commit. |
+| 2026-12-22 | #232 | damian | Sonnet | PR 233 at 617cfda: PASS, no findings. |
+| 2026-12-22 | #232 | red-hood | Sonnet | PR 233 at 617cfda: PASS, no findings. Marked ready. |
+| 2026-12-22 | #232 | owner | - | PR 233 merged; AB#97 closed. |
+| 2026-12-22 | AB#50 | Alfred | Opus | The owner rated it Medium and chose it for the first full review run. Plan written; waiting for approval. |
