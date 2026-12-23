@@ -63,15 +63,17 @@ details are on the private story.
 
 ### Review, all on the same commit
 
-| Stage | Time | Findings | Reproduced | SPECULATIVE | Not raised by an earlier reviewer |
-| --- | --- | --- | --- | --- | --- |
-| `damian` | 5.2 min | 3 | 3 | 0 | 3 |
-| `red-hood`, not told what `damian` found | 4.6 min | 3 | 3 | 0 | 1 |
-| Codex, started by the owner | 28 s | 3 | 3 | 0 | 2 |
-| CodeQL | about 1 min | 0 | - | - | - |
-| Gemini | not run (script not built) | - | - | - | - |
+| Stage | Time | Findings | Reproduced | SPECULATIVE | Not raised by an earlier reviewer | Not seen at any earlier stage |
+| --- | --- | --- | --- | --- | --- | --- |
+| `damian` | 5.2 min | 3 | 3 | 0 | 3 | 2, and 1 seen in part by `drake` |
+| `red-hood`, not told what `damian` found | 4.6 min | 3 | 3 | 0 | 1 | 1 |
+| Codex, started by the owner | 28 s | 3 | 3 | 0 | 2 | 0, and 1 seen in part by `grayson` |
+| CodeQL | about 1 min | 0 | - | - | - | - |
+| Gemini | not run (script not built) | - | - | - | - | - |
 
-That is 6 different findings: 2 Medium and 4 Low, using the final ratings.
+That is 6 different findings: 2 Medium and 4 Low, using the final ratings. The last column is the one
+this plan promised; it also counts what the builder and the tester had noticed. Compare later runs on
+that column.
 
 ### Fix round 1
 

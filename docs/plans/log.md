@@ -420,3 +420,8 @@
 | 2026-12-23 | #236 | grayson | Sonnet | Fix round 1 on PR 237 done in four passes (f9a179c); CI and CodeQL green. |
 | 2026-12-23 | #236 | damian | Sonnet | PR 237 at f9a179c: all 9 earlier findings fixed, 4 new Low, wording only. |
 | 2026-12-23 | #236 | red-hood | Sonnet | PR 237 at f9a179c: his 7 earlier findings addressed, 5 new Low, wording only, 3 overlap with those of damian. |
+| 2026-12-23 | #236 | owner | - | Older problems go by the code, not the file; the rule covers documents too. |
+| 2026-12-23 | #236 | grayson | Sonnet | Fix round 2 on PR 237 done (56ed9e8); CI and CodeQL green. |
+| 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at 56ed9e8: both PASS. One Low in the PR description, found by damian, corrected with the owner's approval. |
+| 2026-12-23 | #236 | owner (Codex) | codex-cli 0.172.0 | PR 237 at 56ed9e8: completed, 3 leads about documents, all confirmed (2 Medium, 1 Low as rated by Codex). Back to draft; the owner allowed one extra fix round. |
+| 2026-12-23 | #236 | grayson | Sonnet | Extra fix round on PR 237 dispatched. |
