@@ -1,7 +1,10 @@
 # Plan: four-stage review pipeline
 
 Date: 2026-12-22
-Status: Approved by the owner on 2026-12-22. AB#93 and AB#94 started.
+Status: Approved by the owner on 2026-12-22. Done: tasks 1 (#220) and 2 (#221), and the Codex half of
+task 4 (#225). Task 5b was split: the ChatGPT settings (AB#98) are done, the Google settings (AB#104)
+are open and only Gemini waits for them. A keychain check is still needed before the first real Codex
+run. `docs/REVIEW.md` is the current description of the process; where this plan differs, it wins.
 
 ## Goal
 
