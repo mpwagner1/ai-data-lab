@@ -378,3 +378,11 @@
 | 2026-12-22 | PR 229 | owner | - | Accepted the open Low as it is, and will start the first real Codex review on this PR. |
 | 2026-12-22 | plan PR | Alfred | Opus | The owner approved one extra round on PR 226. Older plan text now matches CLAUDE.md and docs/REVIEW.md, which win where it differs. |
 | 2026-12-22 | plan PR | damian, red-hood | Sonnet | PR 226 extra round: narrow re-reviews of the new commit, damian first. Results go in the next log PR. |
+| 2026-12-22 | PR 229 | owner (Codex) | codex-cli 0.172.0 | First real Codex review, at 72ff376: completed, two leads in local tooling, both already seen by our own reviewers. The owner decides. |
+| 2026-12-22 | plan PR | damian | Sonnet | PR 226 extra round at d3e07a1: PASS, one Low open (stage 3 wording). The owner decides. |
+| 2026-12-22 | plan PR | red-hood | Sonnet | PR 226 narrow re-review dispatched at d3e07a1. |
+| 2026-12-22 | plan PR | red-hood | Sonnet | PR 226 at d3e07a1: PASS, no findings. |
+| 2026-12-22 | PR 226, 229 | owner | - | Accepted the open Low on 226 and all findings on 229. Both marked ready. |
+| 2026-12-22 | PR 226, 229 | owner | - | Both merged. |
+| 2026-12-22 | AB#97 | owner | - | CodeQL default setup turned on and required on main. First scan completed. |
+| 2026-12-22 | #232 | grayson | Sonnet | Guide update dispatched: CodeQL is on, first real Codex review has run. |
