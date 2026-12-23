@@ -149,10 +149,21 @@ Every bronze file of the source is read with `union_by_name`, so files with diff
 load together and a column missing from a file comes back as null. `_sheet_name` is null for old
 files written before it existed.
 
+The last column is `_ingest_date` (type `DATE`): the load date, taken from the
+`ingest_date=YYYY-MM-DD` folder that holds the file. It is worked out when the lake is read and is
+not stored in the Parquet file. No other folder name in a path becomes a column, and a source
+column called `ingest_date` keeps its own values. (Before 2026-12-22 the load date column was
+called `ingest_date`.)
+
 `lake_root` names a folder as written. A root that starts with `~` or `file:` is made absolute
 under the current directory first. `read_bronze` raises `ValueError` if the resulting path has a
-backslash in a folder name (except on Windows, where it is the separator), or if such a root is
-used while the current directory has `=` in its path.
+backslash in a folder name (except on Windows, where it is the separator).
+
+It also raises `ValueError` if any `*.parquet` file under the source is not directly inside an
+`ingest_date=YYYY-MM-DD` folder of that source, with a real date. The message gives the number of
+misplaced files, not their paths. Move them out of `lake/bronze/<source>/`. The layout is checked
+when `read_bronze` is called, not again when the relation is queried, so do not move files into
+the lake by hand in between.
 
 ### Checking an existing lake
 
@@ -339,8 +350,8 @@ with its own error type (for example `PermissionError`); fix the permissions.
 1. Stop runs for the source. Run `--pending` to list the affected files; it writes nothing.
 2. Move each entry in `bad_entries` out of `lake/raw/<source>/` or `lake/bronze/<source>/`, to a
    folder outside the lake. Move it rather than delete it, so it can be examined. For a symlink,
-   move the link, not its target. Renaming it inside the lake is not enough: `read_bronze` reads
-   every `*.parquet` file under the source.
+   move the link, not its target. Renaming it inside the lake is not enough: `read_bronze` looks
+   at every `*.parquet` file under the source, and raises for one outside a load date folder.
 3. Make sure the bytes can be restored. If `usable_entries` is 0:
    - `raw`: the next run copies the landing file again. If the landing file is gone or has changed,
      put the original bytes back into landing first (their SHA-256 must equal `file_hash`).

@@ -13,12 +13,13 @@ import glob
 import json
 import logging
 import os
+import re
 import secrets
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
@@ -48,6 +49,7 @@ from ingestion.source_config import (
 logger = logging.getLogger(__name__)
 
 _RUN_TS_FORMAT = "%Y%m%dT%H%M%SZ"
+_LOAD_DATE_FOLDER = re.compile(r"ingest_date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 LANDING_ROOT = Path("data/landing")
 LAKE_ROOT = Path("lake")
 # Delimiter implied by the extension. `.txt` and `.dat` have none: they need config or --delimiter.
@@ -311,33 +313,83 @@ def ingest_file(
     return IngestResult(log_name, file_hash, frame.height, skipped=False)
 
 
-def _bronze_pattern(source: str, lake_root: Path) -> str:
-    """The DuckDB pattern for a source: the folder is literal, only the tail has wildcards."""
+def _read_root(lake_root: Path) -> Path:
+    """The lake root in the form DuckDB takes as written."""
     # DuckDB does not take these two starts as written, so such a root is made absolute.
     if str(lake_root).lower().startswith(("~", "file:")):
-        # `key=value` folder names above the root would become columns.
-        if "=" in str(Path.cwd()):
-            raise ValueError("lake root cannot be used: `=` in the current directory")
         lake_root = lake_root.absolute()
     # Checked last, on the path DuckDB is given.
     if os.sep != "\\" and "\\" in str(lake_root):
         raise ValueError("lake root cannot contain a backslash")
-    folder = glob.escape(str(_source_dir(lake_root, source)))
-    return str(Path(folder) / "**" / "*.parquet")
+    return lake_root
+
+
+def _bronze_pattern(source_dir: Path) -> str:
+    """The DuckDB pattern for a source: the folder is literal, only the tail has wildcards."""
+    return str(Path(glob.escape(str(source_dir))) / "**" / "*.parquet")
+
+
+def _is_load_date_folder(name: str) -> bool:
+    """True for `ingest_date=YYYY-MM-DD` with a real date."""
+    match = _LOAD_DATE_FOLDER.fullmatch(name)
+    if match is None:
+        return False
+    try:
+        date.fromisoformat(match[1])
+    except ValueError:
+        return False
+    return True
+
+
+def _as_listed(path: Path) -> str:
+    """A folder spelled as DuckDB lists it: `..` and a doubled leading `/` collapsed as text."""
+    return re.sub(r"^//+", "/", os.path.normpath(path))
+
+
+def _check_layout(source: str, source_dir: Path, pattern: str) -> None:
+    """Raise ValueError unless every file the pattern matches is in a load date folder.
+
+    Done before the read: DuckDB does not work out a column nobody asks for, so a check inside
+    the query would let a count or a projection include a misplaced file.
+    """
+    rows = duckdb.sql("select file from glob(?)", params=[pattern]).fetchall()
+    expected = _as_listed(source_dir)
+    misplaced = 0
+    for (file,) in rows:
+        folder = Path(file).parent
+        in_source = _as_listed(folder.parent) == expected
+        misplaced += not (in_source and _is_load_date_folder(folder.name))
+    if misplaced:
+        # A count, not the paths: a path holds names we did not choose.
+        raise ValueError(
+            f"{misplaced} misplaced bronze file(s): every file must be "
+            f"bronze/{source}/ingest_date=YYYY-MM-DD/<name>.parquet under the lake root"
+        )
 
 
 def read_bronze(source: str, lake_root: Path) -> duckdb.DuckDBPyRelation:
     """Return a DuckDB relation over every bronze file of a source (missing columns are null).
 
+    The columns are the stored ones, then `_ingest_date` (DATE) last: the load date, taken from
+    the folder each file is in. No other folder name in a path becomes a column.
+
     `lake_root` names a folder as written. A root that starts with `~` or `file:` is made absolute
     under the current directory first. Raises ValueError if the resulting path has a backslash
-    where that is not the path separator, or if such a root is used while the current directory
-    has `=` in its path.
+    where that is not the path separator, or if a bronze file is not directly inside an
+    `ingest_date=YYYY-MM-DD` folder of the source. The layout is checked when this is called.
     """
     _validate_source(source)
-    pattern = _bronze_pattern(source, lake_root)
+    source_dir = _source_dir(_read_root(lake_root), source)
+    pattern = _bronze_pattern(source_dir)
+    _check_layout(source, source_dir, pattern)
+    # `filename` adds each file's path as a column. Readers refuse source columns that start
+    # with `_`, so its name cannot clash with one.
     return duckdb.sql(
-        "select * from read_parquet(?, hive_partitioning = true, union_by_name = true)",
+        "select * exclude (__bronze_path), "
+        "cast(regexp_extract(parse_path(__bronze_path, 'system')[-2], "
+        "'^ingest_date=([0-9]{4}-[0-9]{2}-[0-9]{2})$', 1) as date) as _ingest_date "
+        "from read_parquet(?, hive_partitioning = false, union_by_name = true, "
+        "filename = '__bronze_path')",
         params=[pattern],
     )
 

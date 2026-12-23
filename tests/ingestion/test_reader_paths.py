@@ -2,10 +2,12 @@
 
 import io
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 from test_azure_stage import FakeContainer
 
 from ingestion import azure_stage, bronze
@@ -17,6 +19,7 @@ Build = Callable[[str], bytes]
 
 _NAMES = ["d[1]", "d?", "*"]
 _SIBLING = "d1"
+_RUN_AT = datetime(2026, 11, 11, 16, 33, 0, tzinfo=UTC)
 
 
 def _parquet_bytes(value: str) -> bytes:
@@ -181,17 +184,69 @@ def test_a_lake_root_starting_with_file_colon_is_a_folder(project: Path) -> None
     assert _ids(lake) == ["own"]
 
 
+def _load_and_read(lake: Path, source_file: Path) -> pl.DataFrame:
+    """Load the same two rows at the same time, so results from two roots can be compared."""
+    source_file.write_bytes(b"id,label\n001,alpha\n002,\n")
+    bronze.ingest_file(source_file, "demo", lake, run_at=_RUN_AT)
+    return bronze.read_bronze("demo", lake).pl().sort("_row_number")
+
+
+@pytest.mark.parametrize(
+    "root",
+    [
+        "env=prod",
+        "ingest_date=1999-01-01",
+        "_ingest_date=1999-01-01",
+        "_file_name=zz",
+        "id=7",
+        "work/env=prod/deeper/lake",
+        "work/../lake",
+    ],
+)
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
+def test_key_value_folders_in_the_lake_root_do_not_change_the_result(
+    project: Path, root: str, relative: bool
+) -> None:
+    plain = _load_and_read(project / "plain", project / "own.csv")
+    lake = Path(root) if relative else project / root
+
+    assert_frame_equal(_load_and_read(lake, project / "own.csv"), plain)
+
+
+def test_a_lake_root_with_a_doubled_leading_slash_does_not_change_the_result(
+    project: Path,
+) -> None:
+    plain = _load_and_read(project / "plain", project / "own.csv")
+
+    assert_frame_equal(_load_and_read(Path(f"/{project}/lake"), project / "own.csv"), plain)
+
+
+@pytest.mark.parametrize(
+    ("target", "link"),
+    [("env=prod/lake", "linked"), ("real", "ingest_date=1999-01-01")],
+    ids=["to-a-key-value-folder", "named-like-a-load-date"],
+)
+def test_a_symlinked_lake_root_does_not_change_the_result(
+    project: Path, target: str, link: str
+) -> None:
+    plain = _load_and_read(project / "plain", project / "own.csv")
+    (project / target).mkdir(parents=True)
+    (project / link).symlink_to(project / target, target_is_directory=True)
+
+    assert_frame_equal(_load_and_read(project / link, project / "own.csv"), plain)
+
+
 @pytest.mark.parametrize("root", ["~/lake", "file:lake/x", "file:/lake"])
-@pytest.mark.parametrize("folder", ["env=prod", "_file_name=x", "ingest_date=1999-01-01"])
-def test_a_root_made_absolute_is_refused_under_a_key_value_folder(
+@pytest.mark.parametrize("folder", ["env=prod", "_file_name=x", "ingest_date=1999-01-01", "id=7"])
+def test_a_root_made_absolute_reads_the_same_under_a_key_value_folder(
     project: Path, home: Path, monkeypatch: pytest.MonkeyPatch, folder: str, root: str
 ) -> None:
+    plain = _load_and_read(project / "plain", project / "own.csv")
     work = project / folder
     work.mkdir()
     monkeypatch.chdir(work)
 
-    with pytest.raises(ValueError, match="current directory"):
-        bronze.read_bronze("demo", Path(root))
+    assert_frame_equal(_load_and_read(Path(root), project / "own.csv"), plain)
 
 
 def test_a_plain_relative_root_works_under_a_key_value_folder(

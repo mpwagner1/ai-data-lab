@@ -2,9 +2,10 @@ import logging
 import re
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import duckdb
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
@@ -116,7 +117,7 @@ def test_files_with_different_columns_both_load(tmp_path: Path) -> None:
     ingest_csv(other, "orders", lake, run_at=RUN_AT)
 
     relation = read_bronze("orders", lake)
-    assert {"code", "region", "ingest_date"} <= set(relation.columns)
+    assert {"code", "region", "_ingest_date"} <= set(relation.columns)
     assert relation.count("*").fetchall() == [(4,)]
     assert relation.filter("id = '9'").project("code, region").fetchall() == [(None, "north")]
 
@@ -182,7 +183,7 @@ def test_read_bronze_mixes_header_only_and_data_files(tmp_path: Path) -> None:
     assert all(
         str(t) == "VARCHAR"
         for name, t in zip(relation.columns, relation.types, strict=True)
-        if name not in {"ingest_date", "_ingested_at", "_row_number"}
+        if name not in {"_ingest_date", "_ingested_at", "_row_number"}
     )
 
 
@@ -490,3 +491,121 @@ def test_unlistable_partition_does_not_lead_to_a_second_load(
         ingest_csv(ORDERS, "orders", tmp_path, run_at=RUN_AT + timedelta(days=1))
 
     assert _parquet_files(tmp_path) == [first]
+
+
+def _landing_csv(folder: Path, name: str, text: str) -> Path:
+    path = folder / name
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_read_bronze_returns_exactly_the_source_metadata_and_load_date_columns(
+    tmp_path: Path,
+) -> None:
+    source = _landing_csv(tmp_path, "widgets.csv", "id,label\n001,alpha\n")
+    ingest_csv(source, "widgets", tmp_path / "lake", run_at=RUN_AT)
+
+    relation = read_bronze("widgets", tmp_path / "lake")
+
+    assert relation.columns == ["id", "label", *BRONZE_META_COLUMNS, "_ingest_date"]
+
+
+@pytest.mark.parametrize("column", ["filename", "FileName"])
+def test_read_bronze_keeps_a_source_column_named_filename(tmp_path: Path, column: str) -> None:
+    source = _landing_csv(tmp_path, "widgets.csv", f"id,{column}\n1,mine\n")
+    ingest_csv(source, "widgets", tmp_path / "lake", run_at=RUN_AT)
+
+    frame = read_bronze("widgets", tmp_path / "lake").pl()
+
+    assert frame.columns == ["id", column, *BRONZE_META_COLUMNS, "_ingest_date"]
+    assert frame[column].to_list() == ["mine"]
+
+
+@pytest.mark.parametrize("column", ["ingest_date", "INGEST_DATE"])
+def test_read_bronze_keeps_a_source_load_date_column_and_adds_its_own(
+    tmp_path: Path, column: str
+) -> None:
+    source = _landing_csv(tmp_path, "widgets.csv", f"id,{column}\n1,mine\n2,\n")
+    ingest_csv(source, "widgets", tmp_path / "lake", run_at=RUN_AT)
+
+    frame = read_bronze("widgets", tmp_path / "lake").pl()
+
+    assert_frame_equal(
+        frame.select("id", column, "_ingest_date").sort("id"),
+        pl.DataFrame(
+            {"id": ["1", "2"], column: ["mine", None], "_ingest_date": [date(2026, 11, 11)] * 2}
+        ),
+    )
+
+
+def test_read_bronze_gives_each_row_the_load_date_of_its_own_file(tmp_path: Path) -> None:
+    loads = [
+        ("first.csv", "id,code\n1,a\n2,b\n", datetime(2025, 12, 31, 23, 59, 59, tzinfo=UTC)),
+        ("second.csv", "id,region\n3,north\n", datetime(2026, 1, 1, tzinfo=UTC)),
+        ("third.csv", "other\nx\n", RUN_AT),
+    ]
+    for name, text, run_at in loads:
+        ingest_csv(_landing_csv(tmp_path, name, text), "widgets", tmp_path / "lake", run_at=run_at)
+
+    frame = read_bronze("widgets", tmp_path / "lake").pl()
+
+    assert_frame_equal(
+        frame.select("_file_name", "id", "code", "region", "other", "_ingest_date").sort(
+            "_file_name", "id"
+        ),
+        pl.DataFrame(
+            {
+                "_file_name": ["first.csv", "first.csv", "second.csv", "third.csv"],
+                "id": ["1", "2", "3", None],
+                "code": ["a", "b", None, None],
+                "region": [None, None, "north", None],
+                "other": [None, None, None, "x"],
+                "_ingest_date": [
+                    date(2025, 12, 31),
+                    date(2025, 12, 31),
+                    date(2026, 1, 1),
+                    date(2026, 11, 11),
+                ],
+            }
+        ),
+    )
+
+
+_STRAY_FOLDERS = [
+    "",  # directly in the source folder
+    "other=1",
+    "plain",
+    "ingest_date=",
+    "ingest_date=garbage",
+    "ingest_date=2026-1-5",
+    "ingest_date=2026-02-30",
+    "ingest_date=infinity",  # DuckDB casts this and `epoch` to a date without complaint
+    "ingest_date=epoch",
+    "ingest_date=2026-11-11/sub",  # the load date is not the last folder
+]
+
+
+@pytest.mark.parametrize("root", ["lake", "ingest_date=1999-01-01"])
+@pytest.mark.parametrize("folder", _STRAY_FOLDERS)
+def test_read_bronze_raises_for_a_file_outside_a_load_date_folder(
+    tmp_path: Path, folder: str, root: str
+) -> None:
+    lake = tmp_path / root
+    ingest_csv(ORDERS, "orders", lake, run_at=RUN_AT)
+    [good] = _parquet_files(lake)
+    stray = lake / "bronze" / "orders" / folder / "stray.parquet"
+    stray.parent.mkdir(parents=True, exist_ok=True)
+    stray.write_bytes(good.read_bytes())
+
+    with pytest.raises((ValueError, duckdb.Error)):
+        read_bronze("orders", lake).fetchall()
+    # Neither of these asks for the load date, so only a check before the read can stop them.
+    with pytest.raises(ValueError, match="1 misplaced"):
+        read_bronze("orders", lake).count("*").fetchall()
+    with pytest.raises(ValueError, match="1 misplaced"):
+        read_bronze("orders", lake).project("id").fetchall()
+
+
+def test_read_bronze_raises_for_a_source_with_no_files(tmp_path: Path) -> None:
+    with pytest.raises((ValueError, duckdb.Error)):
+        read_bronze("orders", tmp_path).fetchall()

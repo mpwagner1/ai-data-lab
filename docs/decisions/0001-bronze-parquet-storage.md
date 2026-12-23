@@ -3,6 +3,7 @@
 Date: 2026-11-11
 Status: Accepted (revised 2026-11-11: unique file names, atomic writes, batch behavior, header-only files)
 Amended 2026-11-13: status changed from Proposed to Accepted on 2026-11-13. Bronze now has a fifth metadata column, `_sheet_name` (null except for workbooks), added by ADR 0002. The Context below describes the original four.
+Amended 2026-12-22: bronze is now read with `hive_partitioning=false`, not `true` as the Decision below says. `read_bronze` returns the load date from each file's `ingest_date=YYYY-MM-DD` folder as `_ingest_date` (DATE), and raises for a file outside such a folder. Folder names on disk are unchanged.
 
 ## Context
 
