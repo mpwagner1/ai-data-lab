@@ -5,7 +5,8 @@ Status: Approved by the owner on 2026-12-22. Done: tasks 1 (#220), 2 (#221) and 
 and the Codex half of task 4 (#225). Task 5b was split: the ChatGPT settings (AB#98) are done, the
 Google settings (AB#104) are open and only Gemini waits for them. The keychain check passed, the
 owner accepted it, and the guide records it (#228). The first real Codex review ran later that day,
-on PR 229. The full run through all stages (task 6) is still to come.
+on PR 229. The full run (task 6) was done the same day on PR 235; Gemini was not part of it. Results:
+[first full review run](2026-12-22-first-full-review-run.md#results).
 
 **This plan is a record, not the rules.** `CLAUDE.md` and `docs/REVIEW.md` hold the current rules.
 Where this plan differs from either of them, they win.

@@ -78,7 +78,7 @@ That is 6 different findings: 2 Medium and 4 Low, using the final ratings.
 | Stage | Agent time | Result |
 | --- | --- | --- |
 | Failing tests, `drake` | 3.7 min | 17 tests that failed on the reviewed commit; 2 more older Lows |
-| Fixes, `grayson` | 9.1 min | 5 findings fixed, and 3 older Lows with them; 1516 tests passing |
+| Fixes, `grayson` | 9.1 min | 5 findings fixed, and 3 older Lows with them (1 noted by `drake` in this round, 2 noted by `grayson` in the first build); 1516 tests passing |
 | `damian` again | 3.8 min | Pass, nothing new |
 | `red-hood` again | 3.4 min | Pass, nothing new |
 
@@ -107,12 +107,12 @@ owner started Codex took about 2 minutes, the 28 seconds included.
 ### Changes adopted by the owner on 2026-12-22
 
 1. Give the builder's side observations to the reviewers as open questions, not as "known".
-2. Keep both reviewers and Codex for routed PRs for now, and compare again after about five runs.
+2. `damian` and `red-hood` review every PR. On routed PRs, Codex stays as well for now. Compare the
+   three again after about five full runs.
    Until AB#102 (results log, not approved yet) exists, each results report keeps the numbers.
 3. Keep "tests first" for every bug fix.
 
 ### Decided by the owner on 2026-12-23
 
 Every reproduced finding is fixed, no matter how small. There is no option to accept one and leave it
-open. This also covers findings accepted earlier, on PRs #226, #229 and #235: those still open will be
-fixed in their own PRs.
+open. Findings accepted earlier that are still open will be fixed in their own PRs.
