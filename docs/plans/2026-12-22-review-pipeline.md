@@ -148,6 +148,18 @@ Gemini: gets the diff only.
   the measured time taken.
 - Security details go only to the private story.
 
+### Additions approved later on 2026-12-22
+
+- **Shared defect checklist and narrow later rounds (AB#95).** `grayson` runs the checklist before the
+  first review, and the first review answers every item: found, clear or not applicable. Later rounds
+  look only at the fixes and what they touched. In `docs/REVIEW.md` as a trial.
+- **Proof that a test works (AB#95).** For each fix, `drake` shows that the new test fails without
+  the fix and passes with it, in a throwaway copy of the repo.
+- **Brief template (AB#95).** Every dispatch names the story, model, base commit, permitted files,
+  acceptance criteria, checks to run and when to stop.
+- **Neutral review prompt (task 4).** It asks for a failing input and the observed behavior, not for
+  an attack, so that a vendor's safety filter is less likely to stop the review. Merged in #225.
+
 ### Proposed additions (not approved yet)
 
 - **Stale-review check (new story, after task 1), `grayson`.** A read-only script compares the full
@@ -155,18 +167,8 @@ Gemini: gets the diff only.
   stale or unknown; anything unreadable is unknown. Only comments from the owner's account count. It
   shows that a report names the current commit, not who wrote it or that the work was approved.
 - **AB#52 right after task 2.**
-- **Results log in task 6:** per reviewer, what was found and what proved real.
-
-- **Shared defect checklist (tasks 1 and 3).** `grayson` runs it before the first review, and the
-  first review answers every item: found, clear or not applicable. Later rounds look only at the
-  fixes and what they touched. We write our own list, with data items such as reruns, duplicates,
-  schema drift and contract checks. It starts as a pilot.
-- **Proof that a test works (task 3).** For each fix, `drake` shows that the new test fails without
-  the fix and passes with it, in a throwaway copy of the repo.
-- **Brief template (task 3).** Every dispatch names the story, model, base commit, permitted files,
-  acceptance criteria, checks to run and when to stop.
-- **Neutral review prompt (task 4).** It asks for a failing input and the observed behavior, not for
-  an attack, so that a vendor's safety filter is less likely to stop the review.
+- **Results log in task 6 (AB#102):** per reviewer, what was found and what proved real. The story
+  exists; building it is not approved yet.
 
 Ideas for these and for task 4 came from the public docs of `ChiefGyk3D/scrum-around-and-find-out`
 and `ChiefGyk3D/department-of-internal-arguments` (read 2026-12-22). No code is copied and nothing from it is installed.

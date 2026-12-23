@@ -1,7 +1,10 @@
 # Plan: ideas to borrow for ai-data-lab and court-of-owls
 
 Date: 2026-12-22
-Status: C1 to C4 and C9 approved (AB#95); A1 is AB#101 and A3 is AB#102. The rest is proposed. Nothing is built.
+Status: C1 to C4 and C9 are approved (AB#95). A1 and A3 have stories (AB#101, AB#102), created at the
+owner's request; building them is not approved yet. The rest is proposed.
+Already in this repo: the checklist (C1), narrow later rounds (C3) and the report header (C5), in
+`docs/REVIEW.md`. The matching changes to the court plugin are not built.
 
 ## Goal
 
