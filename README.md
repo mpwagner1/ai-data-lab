@@ -79,7 +79,8 @@ encoding) is kept in the raw zone and tried again on every run. `--pending` give
 each file: `needs_config`, `no_reader`, `encoding`, `failed`, `ready`, `skipped` or `archive_error`.
 
 Each loaded file is written as `lake/bronze/<source>/ingest_date=YYYY-MM-DD/<file_hash><run_ts>_<8 hex>.parquet`.
-Read it back with DuckDB (missing columns come back null):
+Read it back with DuckDB (missing columns come back null; the load date is the last column,
+`_ingest_date`):
 
 ```python
 from pathlib import Path
