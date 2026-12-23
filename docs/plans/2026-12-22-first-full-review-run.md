@@ -72,8 +72,8 @@ details are on the private story.
 | Gemini | not run (script not built) | - | - | - | - | - |
 
 That is 6 different findings: 2 Medium and 4 Low, using the final ratings. The last column is the one
-this plan promised; it also counts what the builder and the tester had noticed. Compare later runs on
-that column.
+this plan promised: what the builder or the tester had already noticed does not count as new there.
+Compare later runs on that column.
 
 ### Fix round 1
 

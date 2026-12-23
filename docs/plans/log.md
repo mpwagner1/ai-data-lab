@@ -425,3 +425,7 @@
 | 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at 56ed9e8: both PASS. One Low in the PR description, found by damian, corrected with the owner's approval. |
 | 2026-12-23 | #236 | owner (Codex) | codex-cli 0.172.0 | PR 237 at 56ed9e8: completed, 3 leads about documents, all confirmed (2 Medium, 1 Low as rated by Codex). Back to draft; the owner allowed one extra fix round. |
 | 2026-12-23 | #236 | grayson | Sonnet | Extra fix round on PR 237 dispatched. |
+| 2026-12-23 | #236 | grayson | Sonnet | Extra fix round on PR 237 done (b244b83); CI and CodeQL green. |
+| 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at b244b83: the three Codex findings are fixed; 1 new Low each, wording only. |
+| 2026-12-23 | #236 | owner | - | Allowed the exact wording changes for these two Lows on PR 237. |
+| 2026-12-23 | AB#129 | owner | - | Approved the plan to remove the daily limit on Codex reviews; it starts after PR 237 is merged. |
