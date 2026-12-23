@@ -1,7 +1,8 @@
 # Plan: first full review run
 
 Date: 2026-12-22
-Status: Approved by the owner on 2026-12-22.
+Status: Approved by the owner on 2026-12-22. Done the same day: PR #235 is merged. Results are at the
+end.
 
 ## Goal
 
@@ -44,3 +45,67 @@ counts only.
 - One run is one sample. It can show that a stage works, not how good it is in general.
 - The agents know they are being measured on a change that was described in advance, so finding the
   original problem again does not count as a new finding.
+
+## Results
+
+The change went from the first test to "ready" in 52 minutes, with one of the two allowed fix rounds
+used. Everything found in review was fixed, except one Low that the owner accepted. Counts only; the
+details are on the private story.
+
+### Before the review
+
+| Stage | Agent time | What it gave |
+| --- | --- | --- |
+| Failing tests, `drake` | 3.7 min | 47 tests that failed on the old code, and one gap in the approved design (Medium) before any code was written |
+| Fix, `grayson` | 9.4 min | The fix, 1487 tests passing, and 4 side observations (3 Low, 1 note) |
+| Contracts, `gordon` | 4.1 min | No finding; a two-line comment in the bronze contract |
+
+### Review, all on the same commit
+
+| Stage | Time | Findings | Reproduced | SPECULATIVE | Not raised by an earlier reviewer |
+| --- | --- | --- | --- | --- | --- |
+| `damian` | 5.2 min | 3 | 3 | 0 | 3 |
+| `red-hood`, not told what `damian` found | 4.6 min | 3 | 3 | 0 | 1 |
+| Codex, started by the owner | 28 s | 3 | 3 | 0 | 2 |
+| CodeQL | about 1 min | 0 | - | - | - |
+| Gemini | not run (script not built) | - | - | - | - |
+
+That is 6 different findings: 2 Medium and 4 Low, using the final ratings.
+
+### Fix round 1
+
+| Stage | Agent time | Result |
+| --- | --- | --- |
+| Failing tests, `drake` | 3.7 min | 17 tests that failed on the reviewed commit; 2 more older Lows |
+| Fixes, `grayson` | 9.1 min | 5 findings fixed, and 3 older Lows with them; 1516 tests passing |
+| `damian` again | 3.8 min | Pass, nothing new |
+| `red-hood` again | 3.4 min | Pass, nothing new |
+
+Agent time adds up to 47 minutes and about 880,000 tokens, without `alfred`. The step in which the
+owner started Codex took about 2 minutes, the 28 seconds included.
+
+### What this run shows
+
+- **Writing the tests first paid off.** The design gap was found before there was code to change.
+- **Two reviewers agreed without knowing it.** `red-hood` found 2 of `damian`'s 3 findings again. That
+  makes those two more certain, but it is also double work.
+- **Codex was quick and made nothing up.** It raised 2 findings that neither reviewer had raised.
+  `grayson` had already described one of them, and part of the other, as side observations. Codex
+  showed that they mattered enough to fix.
+- **That was partly a handover mistake by `alfred`.** One of those observations was given to the
+  reviewers as "known, do not report", and the other was not passed on at all.
+- **Ratings differed.** The reviewers rated the same finding differently three times. The owner
+  settled the only one rated High; it became Low.
+
+### What it does not show
+
+- It is one run on one change. It does not say how good any reviewer is in general.
+- Codex saw the commit before the fix round, not the final one.
+- Nobody knows what all stages missed.
+
+### Suggested changes (not approved yet)
+
+1. Give the builder's side observations to the reviewers as open questions, not as "known".
+2. Keep both reviewers and Codex for routed PRs for now, and compare again after about five runs.
+   AB#102 (results log) would collect the numbers.
+3. Keep "tests first" for every bug fix.

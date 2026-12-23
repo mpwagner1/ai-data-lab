@@ -395,3 +395,14 @@
 | 2026-12-22 | #232 | owner | - | PR 233 merged; AB#97 closed. |
 | 2026-12-22 | AB#50 | Alfred | Opus | The owner rated it Medium and chose it for the first full review run. Plan written; waiting for approval. |
 | 2026-12-22 | AB#50 | owner | - | Approved the plan for the first full review run. |
+| 2026-12-22 | #234 | drake | Sonnet | Failing tests for AB#50, not pushed: 47 fail on main as intended; one design gap found (Medium). |
+| 2026-12-22 | #234 | grayson | Sonnet | Draft PR 235 (66d89bf), test and fix together; 1487 tests pass. One command denied (a needless rm), reported and not retried. |
+| 2026-12-22 | #234 | gordon | Sonnet | Contracts agree; two comment lines added (34f3f53). |
+| 2026-12-22 | #234 | damian | Sonnet | PR 235 at 34f3f53: FAIL, 3 findings, all reproduced. |
+| 2026-12-22 | #234 | red-hood | Sonnet | PR 235 at 34f3f53: changes needed, 3 findings, all reproduced, 2 the same as damian's. |
+| 2026-12-22 | #234 | owner (Codex) | codex-cli 0.172.0 | PR 235 at 34f3f53: completed, 3 leads, all reproduced. The owner rated the one marked High as Low. |
+| 2026-12-22 | #234 | drake | Sonnet | Fix round 1: 17 failing tests, not pushed. |
+| 2026-12-22 | #234 | grayson | Sonnet | Fix round 1 pushed (387ac6a); 1516 tests pass, CI and CodeQL green. |
+| 2026-12-22 | #234 | damian, red-hood | Sonnet | PR 235 at 387ac6a: both PASS, no new findings. Marked ready. |
+| 2026-12-22 | #234 | owner | - | PR 235 merged; AB#50 closed. Follow-up story AB#105 created. |
+| 2026-12-22 | AB#100 | Alfred | Opus | Results report written. |
