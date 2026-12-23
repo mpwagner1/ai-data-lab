@@ -435,3 +435,8 @@
 | 2026-12-23 | #238 | drake | Sonnet | AB#129: failing tests for the removal of the daily Codex limit dispatched. |
 | 2026-12-23 | #238 | drake | Sonnet | Tests written, not committed: 6 fail on today's script as intended, the rest are guards; each part of the change proven in a throwaway copy. |
 | 2026-12-23 | #238 | grayson | Sonnet | Build dispatched: remove the limit, keep a check that the result can be saved. |
+| 2026-12-23 | #238 | grayson | Sonnet | Draft PR 239 opened (2e47761); 1523 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #238 | damian | Sonnet | PR 239 at 2e47761: FAIL, 2 Low to fix here, 2 Low older. |
+| 2026-12-23 | #238 | red-hood | Sonnet | PR 239 at 2e47761: 2 Low caused by the PR, 4 Low older, 1 SPECULATIVE. Two older ones, confirmed by both reviewers, have their own stories. |
+| 2026-12-23 | #238 | owner (Codex) | codex-cli 0.172.0 | PR 239 at 2e47761: completed, 4 leads, 3 known and 1 new. The owner rated the one marked High as Low, and kept older problems in their own PRs. |
+| 2026-12-23 | #238 | drake | Sonnet | Fix round 1: failing tests dispatched. |
