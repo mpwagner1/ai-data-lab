@@ -35,6 +35,7 @@ packages = ["src/ingestion"]
 
 [dependency-groups]
 ci = [
+    "pip-audit==2.10.1",
     "zizmor==1.32.0",
 ]
 dev = [
@@ -49,7 +50,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "scripts"]
 
 # CI measures with `pytest --cov`; a plain `pytest` run does not measure. No fail_under:
 # coverage is reported, never a gate.
@@ -62,7 +63,7 @@ relative_files = true
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "scripts", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
