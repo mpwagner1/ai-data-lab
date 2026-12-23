@@ -37,8 +37,9 @@ A second opinion from a model made by another company, on routed PRs only.
 - Only the owner starts it, as with every outside review (Codex or Gemini).
 - It runs Codex through the project's own [script](../scripts/outside_review.py) with the
   project's own [prompt](../scripts/prompts/outside_review.md), never the Codex plugin. See
-  [Starting a Codex review](#starting-a-codex-review). Stage 2 stays "not run" until AB#96 (both
-  parts) and AB#98 are done and the open [keychain check](#not-in-place-yet) is settled.
+  [Starting a Codex review](#starting-a-codex-review). Stage 2 stays "not run" until AB#98 is done
+  and the open [keychain check](#not-in-place-yet) is settled. It does not wait for the Gemini
+  script.
 - At most 3 Codex reviews a day.
 - It always comes after red-hood and never replaces it.
 - Findings are saved outside the repo.
@@ -133,8 +134,8 @@ count as passed; the owner decides whether to merge without it.
 On routed PRs, an optional Gemini opinion on the diff only, started only by the owner, runs before
 the PR is marked ready. It comes first because a fix made later would make the reviews stale. Its
 findings go on the private story and get one reproduce-first round. A Gemini finding that leads to
-a fix gets the same re-review as any other fix. The Gemini opinion is unavailable until AB#96 is
-done.
+a fix gets the same re-review as any other fix. The Gemini opinion is unavailable until AB#98 is
+done and its script is built (AB#96).
 
 Then the PR is marked ready and the story is set to Resolved. Only the owner approves and merges.
 
@@ -210,7 +211,7 @@ the listed findings and what the fix touched.
 | Missing | Tracked in | What it means today |
 | --- | --- | --- |
 | CodeQL is not enabled | AB#97 | The CodeQL check in stage 4 does not run |
-| Codex script built, not used yet; Gemini not built | AB#96 | Stage 2 is "not run" until AB#96 (both parts) and AB#98 are done and the keychain check below is settled; the stage 4 Gemini opinion is unavailable |
+| Codex script built, not used yet; Gemini not built | AB#96 | Stage 2 is "not run" until AB#98 is done and the keychain check below is settled; the stage 4 Gemini opinion is unavailable until AB#98 is done and its script is built |
 | Whether a sandboxed command can read the macOS keychain is not verified | AB#96 | No real run happens before it is |
 | Training and paid-credit settings on the outside accounts are not confirmed | AB#98 | No outside review runs before they are confirmed |
 | The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |
