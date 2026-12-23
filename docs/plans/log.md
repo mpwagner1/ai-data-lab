@@ -261,3 +261,120 @@
 | 2026-12-22 | #213 | red-hood | Sonnet | PR 214 PASS at 9bcf2a3, nothing reproduced. Details on AB#88. |
 | 2026-12-22 | #213 | damian | Sonnet | PR 214 PASS at 9bcf2a3 with one Low test item, left for the next change to that file. Merged. |
 | 2026-12-22 | n/a | Alfred | Opus | The rows from issue 209 on were added in one batch, not at each dispatch. |
+| 2026-12-22 | #218 | oracle | Sonnet | AB#93: docs/REVIEW.md written. It reported five gaps between the plan and the existing rules; the wording fixes went to grayson. |
+| 2026-12-22 | #218 | grayson | Sonnet | AB#93: dispatched to correct the guide, add the CLAUDE.md rules and open a draft PR. |
+| 2026-12-22 | #218 | grayson | Sonnet | Draft PR 220 opened (7faf3b1); 1038 tests passed locally. |
+| 2026-12-22 | #218 | damian | Sonnet | PR 220 round 1 dispatched at 7faf3b1. |
+| 2026-12-22 | #218 | damian | Sonnet | PR 220 round 1 at 7faf3b1: spec and quality FAIL, three Medium and two Low documentation findings. Checklist trial: only items 4 and 12 applied. |
+| 2026-12-22 | #218 | grayson | Sonnet | PR 220 fix round 1 dispatched. |
+| 2026-12-22 | #218 | grayson | Sonnet | PR 220 fix round 1 done (119c980): all five findings addressed; 1038 tests passed locally. |
+| 2026-12-22 | #218 | red-hood | Sonnet | PR 220 first-pass review dispatched at 119c980. |
+| 2026-12-22 | #218 | red-hood | Sonnet | PR 220 at 119c980: 4 Medium, 2 Low, documentation. Details on AB#93. |
+| 2026-12-22 | #218 | grayson | Sonnet | PR 220 fix round 2 (last) dispatched. |
+| 2026-12-22 | #218 | grayson | Sonnet | PR 220 fix round 2 done (557ca2f): all six findings addressed; 1038 tests passed locally. |
+| 2026-12-22 | #218 | damian | Sonnet | PR 220 re-review dispatched at 557ca2f. |
+| 2026-12-22 | #218 | damian | Sonnet | PR 220 re-review at 557ca2f: round 1 findings fixed; one Medium and one Low documentation finding open. Both fix rounds used, so AB#93 set to Needs Michael. |
+| 2026-12-22 | #219 | lucius | Sonnet | AB#94: dispatched to build the CI dependency audit as a draft PR. |
+| 2026-12-22 | #218 | Alfred | Opus | The owner approved one extra fix round on PR 220 for the two open wording findings. Queued behind the issue 219 build. |
+| 2026-12-22 | #219 | lucius | Sonnet | Draft PR 221 opened (6ede499). The audit fails as designed: filelock 4.2.10 has published advisories, fixed in 4.3.0. Not suppressed. Reviews still to come. |
+| 2026-12-22 | #218 | grayson | Sonnet | PR 220 extra fix round (owner approved) dispatched for the two open wording findings. |
+| 2026-12-22 | #218 | grayson | Sonnet | PR 220 extra fix round done (cdb5305); 1038 tests passed locally. |
+| 2026-12-22 | #218 | damian | Sonnet | PR 220 final check dispatched at cdb5305. |
+| 2026-12-22 | #218 | damian | Sonnet | PR 220 PASS at cdb5305; one Low item on the PR description, to be corrected. |
+| 2026-12-22 | #218 | red-hood | Sonnet | PR 220 final check dispatched at cdb5305. |
+| 2026-12-22 | #218 | red-hood | Sonnet | PR 220 PASS at cdb5305; one Low documentation item left for AB#95. |
+| 2026-12-22 | #218 | Alfred | Opus | PR 220 marked ready; AB#93 Resolved. Not run: Codex, Gemini, CodeQL. |
+| 2026-12-22 | #219 | damian | Sonnet | PR 221 review round 1 dispatched at 6ede499. |
+| 2026-12-22 | #219 | damian | Sonnet | PR 221 round 1 at 6ede499: changes requested, five Low. Details on AB#94. |
+| 2026-12-22 | #219 | red-hood | Sonnet | PR 221 first pass dispatched at 6ede499, before the fix round. |
+| 2026-12-22 | #219 | red-hood | Sonnet | PR 221 first pass at 6ede499: four Low, none higher. Details on AB#94. |
+| 2026-12-22 | #219 | lucius | Sonnet | PR 221 fix round 1 of 2 dispatched for both reviews. |
+| 2026-12-22 | AB#103 | Alfred | Opus | The owner approved the filelock upgrade as its own PR. Queued behind the PR 221 fix round. |
+| 2026-12-22 | #219 | lucius | Sonnet | PR 221 fix round 1 done (d98d360): all nine items addressed, 1108 tests passed locally. Audit fails on filelock only. Re-review waits until the filelock upgrade is on main, so it covers the final commit. |
+| 2026-12-22 | #222 | lucius | Sonnet | AB#103: filelock upgrade dispatched as its own draft PR. |
+| 2026-12-22 | #222 | lucius | Sonnet | Draft PR 223 opened (81f7b34): filelock 4.2.10 to 4.3.0, only that entry changed. CI green, audit clean, 1038 tests passed locally. |
+| 2026-12-22 | #222 | damian | Sonnet | PR 223 review round 1 dispatched at 81f7b34. |
+| 2026-12-22 | #222 | damian | Sonnet | PR 223 PASS at 81f7b34; one Low on the PR description, to be corrected. |
+| 2026-12-22 | #222 | red-hood | Sonnet | PR 223 first pass dispatched at 81f7b34, with a check of the release itself. |
+| 2026-12-22 | #222 | red-hood | Sonnet | PR 223 PASS at 81f7b34, no findings; release contents compared with 4.2.10. |
+| 2026-12-22 | #222 | Alfred | Opus | PR 223 marked ready; AB#103 Resolved. Not run: Codex, Gemini, CodeQL. PR 221 waits for this merge. |
+| 2026-12-22 | #218, #222 | Alfred | Opus | The owner merged PR 220 and PR 223. AB#93 and AB#103 closed. |
+| 2026-12-22 | #219 | lucius | Sonnet | PR 221: dispatched to bring in main with filelock 4.3.0 and update the review guide row. |
+| 2026-12-22 | #219 | lucius | Sonnet | PR 221 updated from main (0bc7a1f): no conflicts, audit passes, CI green, 1108 tests passed locally. |
+| 2026-12-22 | #219 | damian | Sonnet | PR 221 re-review dispatched at 0bc7a1f. |
+| 2026-12-22 | #219 | damian | Sonnet | PR 221 PASS at 0bc7a1f, no findings. |
+| 2026-12-22 | #219 | red-hood | Sonnet | PR 221 re-review dispatched at 0bc7a1f. |
+| 2026-12-22 | #219 | red-hood | Sonnet | PR 221 PASS at 0bc7a1f with one Low follow-up, reproduced. Details on AB#94. |
+| 2026-12-22 | #219 | lucius | Sonnet | PR 221 fix round 2 of 2 dispatched for that Low, because the ready rule allows no open reproduced finding. |
+| 2026-12-22 | #219 | lucius | Sonnet | PR 221 fix round 2 done (cb506b4): CI green, audit passes, 1114 tests passed locally. |
+| 2026-12-22 | #219 | damian | Sonnet | PR 221 narrow re-review dispatched at cb506b4. |
+| 2026-12-22 | #219 | damian | Sonnet | PR 221 PASS at cb506b4, no findings. |
+| 2026-12-22 | #219 | red-hood | Sonnet | PR 221 last narrow check dispatched at cb506b4. |
+| 2026-12-22 | #219 | red-hood | Sonnet | PR 221 PASS at cb506b4, nothing open. |
+| 2026-12-22 | #219 | Alfred | Opus | PR 221 marked ready; AB#94 Resolved. Not run: Codex, Gemini, CodeQL. |
+| 2026-12-22 | #219 | Alfred | Opus | The owner merged PR 221. AB#94 closed. |
+| 2026-12-22 | #224 | Alfred | Opus | AB#96 started at the owner's request. Tested the sandbox options locally with no model; design choice posted as question 3 in issue 217. |
+| 2026-12-22 | #224 | grayson | Sonnet | AB#96 part 1 (Codex prompt and script) dispatched as a draft PR. |
+| 2026-12-22 | #224 | grayson | Sonnet | Draft PR 225 opened (3efb348): Codex prompt and script, CI green, 1279 tests passed locally. Not proven: that codex exec obeys the tested sandbox profile. |
+| 2026-12-22 | #224 | damian | Sonnet | PR 225 review round 1 dispatched at 3efb348. |
+| 2026-12-22 | #224 | damian | Sonnet | PR 225 round 1 at 3efb348: spec PASS, quality FAIL; one Medium, three Low. Details on AB#96. |
+| 2026-12-22 | #224 | red-hood | Sonnet | PR 225 first pass dispatched at 3efb348, with a sandbox test against a fake local model server. |
+| 2026-12-22 | #224 | red-hood | Sonnet | PR 225 first pass at 3efb348: three Medium, four Low, none higher. codex exec applies the sandbox rules (fake local server, no outside model). Details on AB#96. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225 fix round 1 of 2 dispatched for both reviews. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225 fix round 1 done (0e7028e): CI green, 1337 tests passed locally. One acceptance criterion (refused action counts as not run) cannot be met in full; owner to decide. |
+| 2026-12-22 | #224 | damian | Sonnet | PR 225 re-review dispatched at 0e7028e. |
+| 2026-12-22 | #224 | damian | Sonnet | PR 225 re-review at 0e7028e: quality PASS with two Low; spec FAIL only for the criterion waiting on the owner. |
+| 2026-12-22 | #224 | red-hood | Sonnet | PR 225 re-review dispatched at 0e7028e. |
+| 2026-12-22 | #224 | red-hood | Sonnet | PR 225 re-review at 0e7028e: two new Low, none higher; sandbox test passed again. Details on AB#96. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225 fix round 2 of 2 dispatched for four Low items. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225 fix round 2 done (45f9971): four Low items addressed, CI green, 1351 tests passed locally. Final reviews wait for three owner decisions, because one of them changes CLAUDE.md in this PR. |
+| 2026-12-22 | #224 | Alfred | Opus | The owner approved three points for PR 225: Codex need not wait for Gemini, the refused-action limit, and the risk register entry. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225: CLAUDE.md and guide wording for the first point dispatched. |
+| 2026-12-22 | AB#98 | Alfred | Opus | The owner confirmed both ChatGPT settings (training off, automatic reload off). Three Google settings are still open. |
+| 2026-12-22 | AB#98, AB#104 | Alfred | Opus | The owner approved splitting AB#98: ChatGPT settings stay, Google settings move to the new AB#104. Wording in PR 225 follows once the running wording change is back. |
+| 2026-12-22 | AB#98 | Alfred | Opus | The owner confirmed there is no credit balance. All criteria met; AB#98 closed. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225: first wording change done (6eeb98b), CI green. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225: wording for the AB#98 split dispatched. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225: wording for the AB#98 split done (0f4b8a5), CI green. |
+| 2026-12-22 | #224 | damian | Sonnet | PR 225 final review dispatched at 0f4b8a5. |
+| 2026-12-22 | #224 | damian | Sonnet | PR 225 final review at 0f4b8a5: spec and quality PASS; two Low wording items open. Both fix rounds used, so the owner decides on an extra round. |
+| 2026-12-22 | #224 | red-hood | Sonnet | PR 225 final check dispatched at 0f4b8a5. |
+| 2026-12-22 | #224 | Alfred | Opus | The owner approved one extra wording-only round on PR 225. Queued behind the running red-hood check. |
+| 2026-12-22 | #224 | red-hood | Sonnet | PR 225 final check at 0f4b8a5: earlier findings closed, one new Low, reproduced. Details on AB#96. Outside the approved extra round, so back to the owner. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225 extra round (owner approved, four items) dispatched. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225 extra round done (63f51fa): four items in, CI green, 1363 tests passed locally. He noticed one more Low gap, confirmed by Alfred. Final reviews wait for the owner to decide on it. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225: one more Low fix (owner approved, one shared never-send rule) dispatched. |
+| 2026-12-22 | #224 | grayson | Sonnet | PR 225: shared never-send rule done (7298c02), CI green, 1438 tests passed locally. |
+| 2026-12-22 | #224 | damian | Sonnet | PR 225 last review dispatched at 7298c02. |
+| 2026-12-22 | #224 | damian | Sonnet | PR 225 PASS at 7298c02, no findings. |
+| 2026-12-22 | #224 | red-hood | Sonnet | PR 225 last check dispatched at 7298c02. |
+| 2026-12-22 | #224 | red-hood | Sonnet | PR 225 PASS at 7298c02, nothing open. |
+| 2026-12-22 | #224 | Alfred | Opus | PR 225 marked ready; AB#96 Resolved until the merge, then back to Active for the Gemini part. Not run: Codex, Gemini, CodeQL. |
+| 2026-12-22 | #224 | Alfred | Opus | The owner merged PR 225. AB#96 stays open: the keychain check waits for the owner, then the Gemini part. |
+| 2026-12-22 | plan PR | Alfred | Opus | Draft PR 226 opened with the plan, ideas list and this log. |
+| 2026-12-22 | plan PR | damian | Sonnet | PR 226 review round 1 dispatched at c6312a5. |
+| 2026-12-22 | AB#96 | Alfred | Opus | The owner approved the keychain check with one made-up entry, run by red-hood. Queued behind the PR 226 review. |
+| 2026-12-22 | plan PR | damian | Sonnet | PR 226 round 1 at c6312a5: spec and quality PASS; two Low wording items on approval status. Alfred fixes them. |
+| 2026-12-22 | AB#96 | red-hood | Sonnet | Owner-approved keychain check dispatched (one made-up entry, codex sandbox only, no model). |
+| 2026-12-22 | AB#96 | red-hood | Sonnet | Keychain check: blocked. The made-up entry was deleted and confirmed gone. The owner decides whether that settles it. |
+| 2026-12-22 | plan PR | damian | Sonnet | PR 226 re-review dispatched at 3dda5b8. |
+| 2026-12-22 | AB#96 | Alfred | Opus | The owner accepted the keychain result. Guide update queued behind the PR 226 review. |
+| 2026-12-22 | plan PR | damian | Sonnet | PR 226 re-review at 3dda5b8: spec and quality PASS; two Low wording items, fixed by Alfred in the next commit. |
+| 2026-12-22 | #227 | grayson | Sonnet | Guide update for the accepted keychain result dispatched as a draft PR. |
+| 2026-12-22 | PR 229 | Alfred | Opus | The owner opened PR 229 (ruff hook in the settings file). Description added, set to draft. Reviews queued with PR 226 and PR 228. |
+| 2026-12-22 | #227 | grayson | Sonnet | Draft PR 228 opened (4b99c82): keychain result in the guide, CI green. |
+| 2026-12-22 | PR 226, 228, 229 | damian | Sonnet | One dispatch for three small PRs, at d75a0b8, 4b99c82 and 72ff376. |
+| 2026-12-22 | PR 226, 228, 229 | damian | Sonnet | All three PASS, one Low each. 228: section in the wrong place. 229: worktree limit missing from the description. 226: the plan and the merged review prompt differ on two topics; the owner decides. |
+| 2026-12-22 | #227 | grayson | Sonnet | PR 228 fix round 1 dispatched: move the keychain section below the limits list. |
+| 2026-12-22 | AB#96 | Alfred | Opus | The owner chose to add races and missed files to the review prompt, as a separate PR before PR 226. Queued behind the PR 228 fix. |
+| 2026-12-22 | #227 | grayson | Sonnet | PR 228 fix round 1 pushed (f97265d), CI green after one re-run (a scanner could not reach its advisory service). |
+| 2026-12-22 | #230 | grayson | Sonnet | Prompt change dispatched: add races and missed files, with a test. |
+| 2026-12-22 | #230 | grayson | Sonnet | Draft PR 231 opened (bc19e61): two topics added to the review prompt, with a test. CI green, 1440 tests passed. |
+| 2026-12-22 | PR 228, 231 | damian | Sonnet | Dispatched: first review of 231 at bc19e61, narrow re-review of 228 at f97265d. |
+| 2026-12-22 | PR 228, 231 | damian | Sonnet | Both PASS, no findings: 231 at bc19e61, 228 at f97265d. |
+| 2026-12-22 | PR 226, 228, 229, 231 | red-hood | Sonnet | First-pass review of all four dispatched, at d75a0b8, f97265d, 72ff376 and bc19e61. |
+| 2026-12-22 | PR 226, 228, 229, 231 | red-hood | Sonnet | 228 and 231: PASS, no findings; marked ready. 226: one Low (older plan text looser than the current rules). 229: one Low (local tooling). The owner decides on both. |
+| 2026-12-22 | PR 228, 231 | owner | - | Both merged. |
+| 2026-12-22 | PR 229 | owner | - | Accepted the open Low as it is, and will start the first real Codex review on this PR. |
+| 2026-12-22 | plan PR | Alfred | Opus | The owner approved one extra round on PR 226. Older plan text now matches CLAUDE.md and docs/REVIEW.md, which win where it differs. |
+| 2026-12-22 | plan PR | damian, red-hood | Sonnet | PR 226 extra round: narrow re-reviews of the new commit, damian first. Results go in the next log PR. |
