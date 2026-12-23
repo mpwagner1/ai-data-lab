@@ -176,3 +176,12 @@ count = 1
 reason = "One test runs the real `codex sandbox`, which needs macOS and an installed codex, so it is skipped elsewhere, CI included. The other sandbox tests use a stand-in and run everywhere."
 owner = "mpwagner1"
 expires = 2027-05-27
+
+[[entry]]
+file = "tests/scripts/test_outside_review.py"
+kind = "pytest-skip"
+rule = "skip"
+count = 1
+reason = "The letter-case tests need a disk that ignores case, where another spelling is the same folder. On a case-sensitive disk, CI's included, those three tests skip."
+owner = "mpwagner1"
+expires = 2027-05-27

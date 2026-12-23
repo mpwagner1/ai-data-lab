@@ -161,16 +161,37 @@ def confirm_owner(number: int, settings: Settings) -> None:
         raise NotRun("not confirmed")
 
 
-def private_folder(path: Path) -> Path:
-    """Make the folder if needed and leave it readable by the owner only."""
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path.chmod(0o700)
-    return path
+def lies_within(path: Path, root: Path) -> bool:
+    """Whether the path, links followed, is the root folder or lies inside it."""
+    real = path.resolve()
+    # By identity, not by name: a disk that ignores case has one folder under several spellings.
+    return any(folder.exists() and folder.samefile(root) for folder in (real, *real.parents))
 
 
-def results_folder(state: Path) -> Path:
-    """Where the results of a run are saved."""
-    return private_folder(state / "results")
+def check_result_places(state: Path, root: Path) -> None:
+    """Refuse a place for the results that is, or leads into, the repository."""
+    if lies_within(state, root):
+        raise NotRun("the state folder is inside the repository")
+    results = state / "results"
+    if results.is_symlink():
+        raise NotRun("the results folder is a link")
+    if lies_within(results, root):
+        raise NotRun("the results folder is inside the repository")
+
+
+def results_folder(state: Path, root: Path) -> Path:
+    """Where the results of a run are saved: made if needed, and readable by the owner only."""
+    # Checked again here: the folder can have been replaced since the run started.
+    check_result_places(state, root)
+    folder = state / "results"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Through a descriptor that follows no link, so a link put here since the check is refused.
+    descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fchmod(descriptor, 0o700)
+    finally:
+        os.close(descriptor)
+    return folder
 
 
 def write_private(path: Path, data: bytes) -> None:
@@ -230,7 +251,7 @@ def reserve_record(settings: Settings, pr: PullRequest) -> RunRecord:
     facts = {"pr": pr.number, "head": pr.head, "time": moment.isoformat()}
     stem = f"pr{pr.number}-{pr.head[:12]}-{moment:%Y%m%dT%H%M%S}"
     try:
-        folder = results_folder(settings.state)
+        folder = results_folder(settings.state, settings.root)
         for _ in range(NAME_ATTEMPTS):
             run = RunRecord(folder, f"{stem}-{secrets.token_hex(3)}", facts)
             if any(os.path.lexists(run.file(ending)) for ending in RUN_ENDINGS):
@@ -435,8 +456,7 @@ def start(argv: list[str], settings: Settings) -> int:
     confirm_owner(number, settings)
     check_no_api_credential(settings.environ)
     check_no_global_instructions(settings.environ)
-    if settings.state.resolve().is_relative_to(settings.root.resolve()):
-        raise NotRun("the state folder is inside the repository")
+    check_result_places(settings.state, settings.root)
     source = Source(settings.root, settings.environ, settings.run)
     check_origin(source)
     # Resolved, because the sandbox rules name real paths.
