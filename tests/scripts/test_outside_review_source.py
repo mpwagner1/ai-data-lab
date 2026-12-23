@@ -458,6 +458,20 @@ def test_placeholders_and_markers_in_the_diff_stay_as_written() -> None:
     assert f"VERDICT: FINDINGS {pr.head}" in prompt
 
 
+@pytest.mark.parametrize(
+    "topic",
+    [
+        "races (two runs or processes interfering with each other",
+        "files the change should have updated but did not",
+    ],
+    ids=["races", "missed files"],
+)
+def test_the_prompt_asks_what_to_look_for(topic: str) -> None:
+    section = PROMPT.split("\n## What to look for\n")[1].split("\n## ")[0]
+    # Whitespace is collapsed so that re-wrapping the lines does not fail the test.
+    assert topic in " ".join(section.split())
+
+
 def test_each_run_has_a_new_marker(make_settings: Make, codex: Any) -> None:
     assert main(["7"], make_settings()) == 0
     assert main(["7"], make_settings()) == 0
