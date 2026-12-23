@@ -90,7 +90,7 @@ The four stages, who starts each and what is not in place yet: [`docs/REVIEW.md`
 - Every review report uses the shared header (STATUS, ROLE, MODEL, HEAD, BASE, GATE, TREE, NOT VERIFIED, NEEDS).
 - Every outside review (Codex or Gemini) is started only by the owner; Codex at most 3 a day.
 - No private repository content goes to an outside model.
-- To build (AB#96): outside models get a clean copy without git history, read-only, outside the working checkout (Gemini: the diff only).
+- Outside models get a clean copy without git history, read-only, outside the working checkout (Gemini: the diff only; its script is not built, AB#96).
 - Outside models never get private story text, unfixed finding details, `.env` files, `data/` or `lake/` content, secrets or personal data.
 - Codex runs only through the project's own script and prompt, never the Codex plugin, always after red-hood and never in its place; findings are saved outside the repo.
 - The optional Gemini opinion is for routed PRs only and runs before the PR is marked ready.
@@ -99,7 +99,7 @@ The four stages, who starts each and what is not in place yet: [`docs/REVIEW.md`
 - An unavailable, cut-off, timed-out, empty or limit-hit tool is "not run", never passed and never retried on paid credits.
 - `alfred` lists every "not run", stage 2 included, in the ready report; the owner decides whether to merge without it.
 - CodeQL "not run" does not block until CodeQL is enabled (AB#97); after that it blocks.
-- Stage 2 and the Gemini opinion are not run until AB#96 is done, and no outside review runs before AB#98 is done.
+- No Codex review runs unless the ChatGPT settings in AB#98 are off and the keychain check in `docs/REVIEW.md` is settled. No Gemini opinion runs before AB#104 (Google settings) is done and its script is built and merged (AB#96).
 - A test for an unfixed security finding is never pushed without its fix; test and fix go together only for Medium or Low security findings.
 - Critical or High security finding, open PRs included: commit and push neither test nor fix to any branch; set Needs Michael.
 - Ordinary bugs (not security findings), of any severity, are fixed in the PR in the normal way.
