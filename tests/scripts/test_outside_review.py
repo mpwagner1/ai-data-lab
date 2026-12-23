@@ -162,6 +162,25 @@ def test_a_planted_cache_file_never_runs(tmp_path: Path, name: str) -> None:
     assert not (tmp_path / "ran").exists()
 
 
+def test_the_script_keeps_the_bytes_it_started_with(tmp_path: Path) -> None:
+    scripts = script_copy(tmp_path)
+    driver = f"""
+import runpy, sys
+from pathlib import Path
+
+sys.exit = lambda code=0: None
+made = runpy.run_path({str(scripts / "outside_review.py")!r}, run_name="__main__")
+paths = [Path({str(tmp_path)!r}) / name for name in made["PINNED_FILES"]]
+before = [path.read_bytes() for path in paths]
+for path in paths:
+    path.write_bytes(b"changed")
+loaded = made["default_settings"]().loaded
+print([loaded[name] for name in made["PINNED_FILES"]] == before)
+"""
+    result = start_script(["-I", "-c", driver])
+    assert result.stdout.splitlines()[-1:] == ["True"], result.stderr
+
+
 def test_refuses_to_start_without_isolated_mode(tmp_path: Path) -> None:
     scripts = script_copy(tmp_path)
     for name in PLANTED:

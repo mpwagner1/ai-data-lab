@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from outside_review import Settings
+from outside_review import Settings, read_once
 from outside_review_source import PINNED_FILES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -239,6 +239,8 @@ def make_settings(
             "codex": str(codex.path),
             "environ": {"PATH": os.environ["PATH"], "HOME": str(home)},
             "outside": (shared, home),
+            # Read now, as the script does when it starts; the temporary repository's copies.
+            "loaded": read_once(repo.root, {}),
             "run": repo.run,
             "ask": lambda question: "7",
             "is_terminal": lambda: True,

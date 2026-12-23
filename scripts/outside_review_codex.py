@@ -89,6 +89,7 @@ def config_args() -> list[str]:
 
 
 def check_no_api_credential(environ: Mapping[str, str]) -> None:
+    """Refuse if an API key or access token variable is set, whatever its value."""
     if found := sorted(name for name in environ if API_CREDENTIAL.fullmatch(name)):
         raise NotRun(f"{found[0]} is set; only the subscription sign-in is used")
 
@@ -161,6 +162,7 @@ def run_bounded(
 
 
 def check_version(codex: str, env: Mapping[str, str], cwd: Path) -> None:
+    """Refuse any codex version but the tested one."""
     try:
         result = subprocess.run(
             [codex, "--version"],
@@ -178,6 +180,7 @@ def check_version(codex: str, env: Mapping[str, str], cwd: Path) -> None:
 
 
 def check_subscription(codex: str, env: Mapping[str, str], cwd: Path) -> None:
+    """Refuse unless codex says it is signed in with the ChatGPT subscription."""
     try:
         result = subprocess.run(
             [codex, "login", "status"],
@@ -203,6 +206,7 @@ class SandboxProof:
         self.env = {**env, "LC_ALL": "C"}
 
     def run(self, command: list[str]) -> subprocess.CompletedProcess[str]:
+        """Run one command inside the sandbox of the review profile."""
         full = [self.codex, "sandbox", "-C", str(self.copy), "--include-managed-config"]
         full += [*config_args(), "-P", PROFILE, *command]
         try:
@@ -228,6 +232,7 @@ class SandboxProof:
             raise NotRun(f"sandbox proof failed: {check}")
 
     def control_read(self) -> None:
+        """A file in the copy must be readable, or a refusal elsewhere would prove nothing."""
         value = secrets.token_hex(16)
         control = self.copy / f".proof-control-{secrets.token_hex(8)}"
         control.write_text(value, encoding="ascii")
@@ -239,6 +244,7 @@ class SandboxProof:
             raise NotRun("sandbox proof failed: control read inside")
 
     def write_inside(self) -> None:
+        """Writing into the copy must be refused."""
         target = self.copy / f".proof-write-{secrets.token_hex(8)}"
         self.must_refuse("write inside", ["/usr/bin/touch", str(target)], str(target))
         if target.exists():
@@ -262,6 +268,7 @@ class SandboxProof:
             target.unlink(missing_ok=True)
 
     def network(self, host: str, port: int) -> None:
+        """Opening a connection to this address must be refused."""
         # A refusal by the sandbox is "not permitted"; being offline gives another error.
         command = ["/bin/bash", "-c", f"exec 3<>/dev/tcp/{host}/{port}"]
         self.must_refuse(f"network to {host}", command, "connect")
@@ -288,6 +295,7 @@ def _was_reached(server: socket.socket) -> bool:
 def prove_sandbox(
     codex: str, copy: Path, env: Mapping[str, str], outside: tuple[Path, ...]
 ) -> None:
+    """Run every sandbox check and raise NotRun at the first that does not hold."""
     proof = SandboxProof(codex, copy, env)
     proof.control_read()
     proof.write_inside()

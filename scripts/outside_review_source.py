@@ -27,6 +27,9 @@ PINNED_FILES = (
     "scripts/prompts/outside_review.md",
 )
 PROMPT_FILE = PINNED_FILES[-1]
+# macOS git rewrites a decomposed (NFD) name given as an argument, so it would match other files
+# than the one in the tree.
+NAMES_AS_GIVEN = ("-c", "core.precomposeunicode=false")
 SHA = re.compile(r"[0-9a-f]{40}")
 LINK_MODES = {"120000", "160000"}
 # Instruction and config folders Codex could load by itself; changes to them stay in the diff.
@@ -93,7 +96,7 @@ def _command(command: list[str], root: Path, environ: Mapping[str, str], run: Ru
         if not key.startswith("GIT_") and key not in {"GH_REPO", "GH_HOST"}
     }
     env["GIT_TERMINAL_PROMPT"] = "0"
-    label = " ".join(command[:3])
+    label = " ".join([part for part in command if part not in NAMES_AS_GIVEN][:3])
     try:
         result = run(
             command,
@@ -119,9 +122,12 @@ class Source:
     run: Runner
 
     def git(self, *args: str) -> bytes:
-        return _command(["git", "--no-replace-objects", *args], self.root, self.environ, self.run)
+        """Run git in the checkout, without replace refs and with names passed on unchanged."""
+        command = ["git", *NAMES_AS_GIVEN, "--no-replace-objects", *args]
+        return _command(command, self.root, self.environ, self.run)
 
     def gh(self, *args: str) -> bytes:
+        """Run gh in the checkout."""
         return _command(["gh", *args], self.root, self.environ, self.run)
 
 
@@ -142,27 +148,30 @@ def check_checkout(source: Source) -> None:
     options = ("--porcelain=v1", "-z", "--untracked-files=all", "--ignored")
     for record in source.git("status", *options, "--", "scripts").split(b"\0"):
         # Python's own caches: the script compiles its modules from source and never reads them.
-        if not record or (record.startswith(b"!! ") and b"/__pycache__/" in record):
+        ignored = record.startswith(b"!! ")
+        if not record or (ignored and b"/__pycache__/" in record):
+            continue
+        # Finder's folder settings file: that exact name, and only when git ignores it.
+        if ignored and record.rsplit(b"/", 1)[-1] == b".DS_Store":
             continue
         name = record[3:].decode("utf-8", "replace")
         raise NotRun(f"scripts/ has a changed, extra or untracked file: {name!r}")
 
 
-def pinned_prompt(source: Source) -> str:
-    """Check the running files against a freshly fetched main and return the prompt."""
+def pinned_prompt(source: Source, loaded: Mapping[str, bytes]) -> str:
+    """Check what this run loaded against a freshly fetched main and return the prompt.
+
+    `loaded` holds the bytes that were compiled or will be used; the files are not read again.
+    """
     source.git("fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main")
-    content = b""
     for name in PINNED_FILES:
-        content = source.git("cat-file", "blob", f"refs/remotes/origin/main:{name}")
-        try:
-            local = (source.root / name).read_bytes()
-        except OSError:
-            raise NotRun(f"cannot read {name}") from None
-        if local != content:
+        pinned = source.git("cat-file", "blob", f"refs/remotes/origin/main:{name}")
+        if name not in loaded:
+            raise NotRun(f"cannot read {name}")
+        if loaded[name] != pinned:
             raise NotRun(f"{name} differs from origin/main")
     check_checkout(source)
-    # The prompt is last in the list; use the bytes from main, not a second read of the file.
-    return content.decode("utf-8")
+    return loaded[PROMPT_FILE].decode("utf-8")
 
 
 def pull_request(source: Source, number: int) -> PullRequest:
@@ -228,6 +237,7 @@ def tree_entries(source: Source, head: str) -> list[TreeEntry]:
 
 
 def secret_names(data: bytes) -> list[str]:
+    """The names of the secret patterns found in the data."""
     return [name for name, pattern in _COMPILED.items() if pattern.search(data)]
 
 

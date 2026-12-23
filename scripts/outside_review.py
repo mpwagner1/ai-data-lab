@@ -24,11 +24,20 @@ import signal
 import subprocess
 import tempfile
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
 if __name__ == "__main__":
+    # The bytes this run compiled or uses, by repository path, so that exactly these are compared
+    # with origin/main. This script's own are read after Python has compiled it.
+    _here = Path(__file__).resolve()
+    KEPT: dict[str, bytes] = {"scripts/outside_review.py": _here.read_bytes()}
+    with suppress(OSError):
+        KEPT["scripts/prompts/outside_review.md"] = (
+            _here.with_name("prompts").joinpath("outside_review.md").read_bytes()
+        )
 
     def _load(name: str) -> None:
         """Compile a module beside this file from its source.
@@ -40,11 +49,15 @@ if __name__ == "__main__":
         module = type(sys)(name)
         module.__file__ = str(path)
         sys.modules[name] = module
-        exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+        source = KEPT[f"scripts/{name}.py"] = path.read_bytes()
+        exec(compile(source, str(path), "exec"), module.__dict__)
 
     # In this order: the second imports the first.
     _load("outside_review_source")
     _load("outside_review_codex")
+else:
+    # Imported by a test, which says itself what was loaded.
+    KEPT = {}
 
 from outside_review_codex import (
     MAX_EVENT_BYTES,
@@ -58,6 +71,7 @@ from outside_review_codex import (
     review,
 )
 from outside_review_source import (
+    PINNED_FILES,
     Diff,
     NotRun,
     PullRequest,
@@ -87,6 +101,8 @@ class Settings:
     environ: Mapping[str, str]
     # Folders where the proof puts its own marker files.
     outside: tuple[Path, ...]
+    # The script and prompt as this run uses them, by repository path.
+    loaded: Mapping[str, bytes]
     run: Runner = subprocess.run
     ask: Callable[[str], str] = input
     is_terminal: Callable[[], bool] = lambda: sys.stdin.isatty() and sys.stdout.isatty()
@@ -94,15 +110,29 @@ class Settings:
     timeout: float = REVIEW_TIMEOUT
 
 
+def read_once(root: Path, kept: Mapping[str, bytes]) -> dict[str, bytes]:
+    """The pinned files: the kept bytes where there are some, otherwise one read of each."""
+    files = dict(kept)
+    for name in PINNED_FILES:
+        if name not in files:
+            # A file left out here is refused by pinned_prompt.
+            with suppress(OSError):
+                files[name] = (root / name).read_bytes()
+    return files
+
+
 def default_settings() -> Settings:
+    """The settings of a real run, taken from this machine."""
+    root = Path(__file__).resolve().parents[1]
     home = Path.home()
     shared = (Path(tempfile.gettempdir()), Path("/tmp"), Path("/var/tmp"), home)
     return Settings(
-        root=Path(__file__).resolve().parents[1],
+        root=root,
         state=home / ".local" / "state" / "ai-data-lab" / "outside-review",
         codex=shutil.which("codex"),
         environ=dict(os.environ),
         outside=shared,
+        loaded=read_once(root, KEPT),
     )
 
 
@@ -129,6 +159,7 @@ def confirm_owner(number: int, settings: Settings) -> None:
 
 
 def private_folder(path: Path) -> Path:
+    """Make the folder if needed and leave it readable by the owner only."""
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     path.chmod(0o700)
     return path
@@ -189,6 +220,7 @@ def save(settings: Settings, pr: PullRequest, outcome: dict, answer: str | None,
 
 
 def build_prompt(template: str, pr: PullRequest, diff: Diff, marker: str) -> str:
+    """Fill the template's placeholders with the commits, the marker and the diff."""
     values = {
         "HEAD": pr.head,
         "BASE": diff.base,
@@ -224,7 +256,8 @@ def counted_review(
 
 
 def review_in(settings: Settings, source: Source, number: int, work: Path) -> None:
-    template = pinned_prompt(source)
+    """Check everything that needs the temporary folder, then make the counted call."""
+    template = pinned_prompt(source, settings.loaded)
     pr = pull_request(source, number)
     diff = pr_diff(source, pr)
     write_copy(source, tree_entries(source, pr.head), work / "copy")
@@ -264,6 +297,7 @@ def start(argv: list[str], settings: Settings) -> None:
 
 
 def main(argv: list[str], settings: Settings) -> int:
+    """Run once, print why if the review did not happen, and return the exit code."""
     try:
         start(argv, settings)
     except NotRun as reason:

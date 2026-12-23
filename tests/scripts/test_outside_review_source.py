@@ -13,6 +13,8 @@ from outside_review_source import (
     Diff,
     NotRun,
     PullRequest,
+    Source,
+    pr_diff,
     safe_path,
     secret_names,
 )
@@ -459,3 +461,106 @@ def test_each_run_has_a_new_marker(make_settings: Make, codex: Any) -> None:
     markers = {c["stdin"].split("<<<DIFF ")[1].split(">>>")[0] for c in codex.calls("exec")}
     assert len(markers) == 2
     assert all(len(marker) == 32 for marker in markers)
+
+
+# One name, written composed (NFC) and decomposed (NFD): different bytes in a git tree.
+NFC, NFD = "caf\u00e9", "cafe\u0301"
+
+
+def diff_of_exact_paths(repo: Any, files: dict[str, str]) -> str:
+    """The diff for paths added to main byte for byte; a Mac disk cannot hold both spellings."""
+    repo.git("config", "core.precomposeunicode", "true")
+    entries = ""
+    for path, text in files.items():
+        blob = repo.git("hash-object", "-w", "--stdin", stdin=text)
+        entries += f"100644 {blob}\t{path}\0"
+    repo.git("update-index", "-z", "--index-info", stdin=entries)
+    tree = repo.git("write-tree")
+    repo.git("read-tree", repo.main)
+    head = repo.git("commit-tree", tree, "-p", repo.main, "-m", "exact")
+    source = Source(repo.root, {"PATH": os.environ["PATH"], "HOME": str(repo.root)}, repo.run)
+    return pr_diff(source, PullRequest(7, head, repo.main)).text
+
+
+def test_a_decomposed_file_name_stays_in_the_diff(repo: Any) -> None:
+    text = diff_of_exact_paths(repo, {"a.py": "x\n", f"{NFD}.py": "DECOMPOSED-CHANGE\n"})
+    assert "DECOMPOSED-CHANGE" in text
+
+
+def test_a_decomposed_file_name_brings_in_no_excluded_file(repo: Any) -> None:
+    text = diff_of_exact_paths(repo, {NFD: "KEPT-CHANGE\n", f"{NFC}/.env": "EXCLUDED-ROW\n"})
+    assert "KEPT-CHANGE" in text
+    assert "EXCLUDED-ROW" not in text
+
+
+def test_git_is_told_not_to_rewrite_names(make_settings: Make, repo: Any) -> None:
+    # Only git on macOS rewrites names, so this is what guards the option elsewhere.
+    assert main(["7"], make_settings()) == 0
+    commands = [command for command in repo.commands if command[0] == "git"]
+    assert commands
+    assert all(command[1:3] == ["-c", "core.precomposeunicode=false"] for command in commands)
+
+
+@pytest.mark.parametrize("name", PINNED_FILES)
+def test_compares_what_was_loaded_not_a_later_read(
+    make_settings: Make,
+    repo: Any,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+) -> None:
+    path = repo.root / name
+    original = path.read_bytes()
+    path.write_bytes(original + b"# changed\n")
+
+    def put_back(question: str) -> str:
+        path.write_bytes(original)
+        return "7"
+
+    reason = refused(make_settings, codex, capsys, ask=put_back)
+    assert reason == f"{name} differs from origin/main"
+
+
+@pytest.mark.parametrize("name", [".DS_Store", "prompts/.DS_Store"])
+def test_an_ignored_ds_store_does_not_refuse(make_settings: Make, repo: Any, name: str) -> None:
+    repo.write(f"scripts/{name}", "finder\n")
+    repo.write(".git/info/exclude", ".DS_Store\n")
+    assert main(["7"], make_settings()) == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "exclude"),
+    [
+        (".DS_Store", ""),
+        (".DS_Store/x.py", "scripts/**\n"),
+        ("x.DS_Store", "scripts/**\n"),
+    ],
+    ids=["untracked", "folder of that name", "only a suffix"],
+)
+def test_refuses_what_only_resembles_an_ignored_ds_store(
+    make_settings: Make,
+    repo: Any,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    exclude: str,
+) -> None:
+    repo.write(f"scripts/{name}", "x = 1\n")
+    repo.write(".git/info/exclude", exclude)
+    assert refused(make_settings, codex, capsys).startswith(
+        "scripts/ has a changed, extra or untracked file"
+    )
+
+
+def test_refuses_a_changed_tracked_ds_store(
+    make_settings: Make, repo: Any, codex: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.write("scripts/.DS_Store", "one\n")
+    repo.git("add", "-f", "scripts/.DS_Store")
+    repo.git("commit", "-q", "-m", "tracked")
+    repo.main = repo.git("rev-parse", "HEAD")
+    repo.git("update-ref", "refs/remotes/origin/main", repo.main)
+    repo.write("scripts/.DS_Store", "two\n")
+    assert refused(make_settings, codex, capsys).startswith(
+        "scripts/ has a changed, extra or untracked file"
+    )
