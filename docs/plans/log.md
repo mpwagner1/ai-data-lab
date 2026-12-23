@@ -429,3 +429,7 @@
 | 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at b244b83: the three Codex findings are fixed; 1 new Low each, wording only. |
 | 2026-12-23 | #236 | owner | - | Allowed the exact wording changes for these two Lows on PR 237. |
 | 2026-12-23 | AB#129 | owner | - | Approved the plan to remove the daily limit on Codex reviews; it starts after PR 237 is merged. |
+| 2026-12-23 | #236 | grayson | Sonnet | The approved sentence is in PR 237 (d19c4b4); Alfred replaced the PR description with a shorter one, approved by the owner. |
+| 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at d19c4b4: both PASS, files and description. Marked ready. |
+| 2026-12-23 | #236 | owner | - | PR 237 merged; AB#100 closed. |
+| 2026-12-23 | #238 | drake | Sonnet | AB#129: failing tests for the removal of the daily Codex limit dispatched. |
