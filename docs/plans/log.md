@@ -444,3 +444,10 @@
 | 2026-12-23 | #238 | grayson | Sonnet | Fix round 1 pushed (2335c29); 1555 tests pass, CI and CodeQL green. |
 | 2026-12-23 | #238 | damian, red-hood | Sonnet | PR 239 at 2335c29: both PASS; several reproduced side effects filed as notes. |
 | 2026-12-23 | #238 | drake | Sonnet | Fix round 2 (last), for those notes: failing tests dispatched. |
+| 2026-12-23 | #238 | drake | Sonnet | Fix round 2: 5 points reproduced, 41 failing cases. |
+| 2026-12-23 | #238 | grayson | Sonnet | Fix round 2 pushed (b32d87d); 1590 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #238 | damian | Sonnet | PR 239 at b32d87d: PASS, no findings, 6 leftovers. |
+| 2026-12-23 | #238 | red-hood | Sonnet | PR 239 at b32d87d: PASS, no findings, the same leftovers. |
+| 2026-12-23 | #238 | owner | - | Leftovers moved to a shared cleanup story; PR 239 merged. |
+| 2026-12-23 | #240 | owner | - | Approved the six changes to the review pipeline (AB#137) and started the work. |
+| 2026-12-23 | #240 | grayson | Sonnet | Build dispatched: the six rules in `CLAUDE.md` and `docs/REVIEW.md`. |

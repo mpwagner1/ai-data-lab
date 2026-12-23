@@ -29,6 +29,9 @@ Rules every agent follows in this repo, on top of the court-of-owls plugin's pol
 Run, in order: `uv run ruff check .`, `uv run ruff format --check .`,
 `uv run sqlfluff lint` (if SQL changed), `uv run pytest`.
 
+Only the builder runs the full `uv run pytest`; every other agent runs only the related tests
+([REVIEW](docs/REVIEW.md#rules)), even where a plugin file asks for more.
+
 Then report, in the PR and your final message:
 
 - **Passed:** each check that ran and passed.
