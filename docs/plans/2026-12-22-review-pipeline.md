@@ -3,8 +3,9 @@
 Date: 2026-12-22
 Status: Approved by the owner on 2026-12-22. Done: tasks 1 (#220) and 2 (#221), and the Codex half of
 task 4 (#225). Task 5b was split: the ChatGPT settings (AB#98) are done, the Google settings (AB#104)
-are open and only Gemini waits for them. A keychain check is still needed before the first real Codex
-run. `docs/REVIEW.md` is the current description of the process; where this plan differs, it wins.
+are open and only Gemini waits for them. The keychain check passed and the owner accepted it; the
+guide update (#227) comes before the first real Codex run. `docs/REVIEW.md` is the current
+description of the process; where this plan differs, it wins.
 
 ## Goal
 
@@ -102,8 +103,9 @@ Order: 1 and 2 first. 5a and 5b can happen at any time. Then 3 and 4, then 6.
 **4. Review prompt and script**
 
 Both models:
-- One review prompt, kept in this repo and changed only by PR. It asks for ways to break the change
-  (bad input, path handling, races, secrets, files the change missed), with file, line and evidence.
+- One review prompt, kept in this repo and changed only by PR. It asks in neutral words for an
+  input or situation that makes the change fail (bad input, path handling, races, secrets, files the
+  change missed), with file, line and evidence.
 - The prompt and script come from `main`, never from the PR under review.
 - Takes a PR number. Refuses to run for any repository except `ai-data-lab`, checked before anything
   is fetched, with a test for the refusal.
@@ -157,6 +159,8 @@ Gemini: gets the diff only.
   the fix and passes with it, in a throwaway copy of the repo.
 - **Brief template (AB#95).** Every dispatch names the story, model, base commit, permitted files,
   acceptance criteria, checks to run and when to stop.
+- **"Done" means seen (AB#95).** A claim of done quotes what was observed, and when. Anything
+  assumed is labeled as assumed.
 - **Neutral review prompt (task 4).** It asks for a failing input and the observed behavior, not for
   an attack, so that a vendor's safety filter is less likely to stop the review. Merged in #225.
 

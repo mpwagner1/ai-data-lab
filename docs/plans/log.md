@@ -356,3 +356,8 @@
 | 2026-12-22 | AB#96 | Alfred | Opus | The owner approved the keychain check with one made-up entry, run by red-hood. Queued behind the PR 226 review. |
 | 2026-12-22 | plan PR | damian | Sonnet | PR 226 round 1 at c6312a5: spec and quality PASS; two Low wording items on approval status. Alfred fixes them. |
 | 2026-12-22 | AB#96 | red-hood | Sonnet | Owner-approved keychain check dispatched (one made-up entry, codex sandbox only, no model). |
+| 2026-12-22 | AB#96 | red-hood | Sonnet | Keychain check: blocked. The made-up entry was deleted and confirmed gone. The owner decides whether that settles it. |
+| 2026-12-22 | plan PR | damian | Sonnet | PR 226 re-review dispatched at 3dda5b8. |
+| 2026-12-22 | AB#96 | Alfred | Opus | The owner accepted the keychain result. Guide update queued behind the PR 226 review. |
+| 2026-12-22 | plan PR | damian | Sonnet | PR 226 re-review at 3dda5b8: spec and quality PASS; two Low wording items, fixed by Alfred in the next commit. |
+| 2026-12-22 | #227 | grayson | Sonnet | Guide update for the accepted keychain result dispatched as a draft PR. |
