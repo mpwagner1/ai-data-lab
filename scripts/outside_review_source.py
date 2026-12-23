@@ -202,13 +202,18 @@ def fold(name: str) -> str:
     return name.casefold()
 
 
-def is_excluded(path: str) -> bool:
-    """Whether a tracked path must never reach the outside model as a file."""
+def is_never_sent(path: str) -> bool:
+    """Whether a path must not reach the outside model at all: .env files, data/ and lake/."""
     parts = fold(path).split("/")
     name = parts[-1]
     if name == ".env" or name.startswith(".env.") or name.endswith(".env"):
         return True
-    return bool(DATA_FOLDERS & set(parts[:-1]) or HIDDEN_FOLDERS & set(parts))
+    return bool(DATA_FOLDERS & set(parts[:-1]))
+
+
+def is_excluded(path: str) -> bool:
+    """Whether a tracked path is left out of the copy: never sent, or an instruction folder."""
+    return is_never_sent(path) or bool(HIDDEN_FOLDERS & set(fold(path).split("/")))
 
 
 def safe_path(raw: bytes) -> str:
@@ -282,7 +287,7 @@ def _changed_paths(source: Source, base: str, head: str) -> tuple[list[str], int
         old_mode, new_mode = meta.decode("ascii").lstrip(":").split()[:2]
         path = safe_path(raw_path)
         changed.add(path)
-        if {old_mode, new_mode} & LINK_MODES or is_excluded_change(path):
+        if {old_mode, new_mode} & LINK_MODES or is_never_sent(path):
             omitted += 1
             continue
         paths.append(path)
@@ -297,12 +302,6 @@ def check_no_nesting(changed: set[str], kept: set[str]) -> None:
     pairs = ((str(parent), path) for path in changed for parent in PurePosixPath(path).parents)
     if any(up in changed and (up in kept or path in kept) for up, path in pairs):
         raise NotRun("a changed path is a file on one side and a folder on the other")
-
-
-def is_excluded_change(path: str) -> bool:
-    """Like is_excluded, but changes to instruction folders are reviewed, as data."""
-    parts = [part for part in path.split("/") if fold(part) not in HIDDEN_FOLDERS]
-    return is_excluded("/".join(parts) or "_")
 
 
 def pr_diff(source: Source, pr: PullRequest) -> Diff:

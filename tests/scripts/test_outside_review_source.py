@@ -616,3 +616,77 @@ def test_refuses_a_changed_tracked_ds_store(
     assert refused(make_settings, codex, capsys).startswith(
         "scripts/ has a changed, extra or untracked file"
     )
+
+
+def sent(repo: Any, path: str) -> tuple[bool, bool]:
+    """Whether a changed file at this path reaches the copy and the diff."""
+    source, head = commit_exact_paths(repo, {path: "UNDER-TEST\n", "zz_kept.py": "KEPT = 1\n"})
+    in_copy = path in {entry.path for entry in tree_entries(source, head)}
+    text = pr_diff(source, PullRequest(7, head, repo.main)).text
+    return in_copy, "+UNDER-TEST" in text
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["data/.agents", "lake/.codex", f"data/{LOOK_ALIKE}"],
+    ids=["data", "lake", "look-alike"],
+)
+def test_a_data_file_named_like_an_instruction_folder_is_never_sent(repo: Any, path: str) -> None:
+    assert sent(repo, path) == (False, False)
+
+
+ORDINARY = (True, True)
+NEVER_SENT = (False, False)
+INSTRUCTIONS = (False, True)  # not copied, so Codex cannot load it; its changes are reviewed
+# Path, then whether it is (copied, in the diff).
+SENT = [
+    ("src/x.py", ORDINARY),
+    ("docs/stra\u00dfe.md", ORDINARY),
+    (".env", NEVER_SENT),
+    ("sub/.env", NEVER_SENT),
+    ("sub/.env.local", NEVER_SENT),
+    ("prod.env", NEVER_SENT),
+    ("sub/.ENV", NEVER_SENT),
+    (".envrc", ORDINARY),
+    ("env", ORDINARY),
+    ("data/rows.csv", NEVER_SENT),
+    ("lake/x/rows.csv", NEVER_SENT),
+    ("src/Data/rows.csv", NEVER_SENT),
+    ("a/LAKE/b/rows.csv", NEVER_SENT),
+    ("data", ORDINARY),
+    ("src/lake", ORDINARY),
+    (".agents/skills/s/SKILL.md", INSTRUCTIONS),
+    (".codex/config.toml", INSTRUCTIONS),
+    ("sub/.agents/x.md", INSTRUCTIONS),
+    (f"{LOOK_ALIKE}/x.md", INSTRUCTIONS),
+    (".agents", INSTRUCTIONS),
+    ("sub/.CODEX", INSTRUCTIONS),
+    (".agents/.env", NEVER_SENT),
+    (".codex/prod.env", NEVER_SENT),
+    (".agents/data/x.csv", NEVER_SENT),
+    ("sub/.codex/lake/x.csv", NEVER_SENT),
+    ("data/.agents/x.md", NEVER_SENT),
+    ("data/.agents", NEVER_SENT),
+    ("lake/.codex", NEVER_SENT),
+    ("sub/Lake/.CODEX", NEVER_SENT),
+    (f"data/{LOOK_ALIKE}", NEVER_SENT),
+    ("agents/x.md", ORDINARY),
+    (".agentsx/x.md", ORDINARY),
+    (".agent\u017fx/x.md", ORDINARY),
+    ("x.codex", ORDINARY),
+    ("lake\u017f/x.md", ORDINARY),
+    ("database/x.py", ORDINARY),
+]
+
+
+@pytest.mark.parametrize(("path", "expected"), SENT, ids=[ascii(path) for path, _ in SENT])
+def test_what_is_copied_and_what_is_in_the_diff(
+    repo: Any, path: str, expected: tuple[bool, bool]
+) -> None:
+    assert sent(repo, path) == expected
+
+
+@pytest.mark.parametrize("path", [path for path, _ in SENT], ids=ascii)
+def test_what_is_left_out_of_the_diff_is_not_copied(repo: Any, path: str) -> None:
+    in_copy, in_diff = sent(repo, path)
+    assert in_diff or not in_copy
