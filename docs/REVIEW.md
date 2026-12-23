@@ -12,7 +12,7 @@ The names below (grayson, drake, damian, red-hood, lucius, oracle, alfred) are A
 
 | Stage | Who starts it | Who does it | When it ends |
 | --- | --- | --- | --- |
-| 1. First pass (every PR) | alfred | grayson builds, drake tests, damian and red-hood review | damian and red-hood have reported |
+| 1. First pass (every PR) | alfred | grayson builds, drake tests (first, for a bug fix), damian and red-hood review | damian and red-hood have reported |
 | 2. Adversarial review (routed PRs only) | the owner, never an agent | Codex | findings are saved outside the repo, or the stage is reported as "not run" |
 | 3. Fixes | alfred | drake, grayson, damian, red-hood | the fixes pass re-review; a story sent to Needs Michael is not done |
 | 4. Final gate | alfred | alfred; optional Gemini opinion on routed PRs, started only by the owner; the owner approves | the PR is marked ready and the story is Resolved; only the owner merges |
@@ -29,6 +29,14 @@ A PR stays a draft until stages 1 to 3 are done.
 Every PR is opened as a draft. grayson builds, drake tests, and damian and red-hood review. lucius
 builds CI and infrastructure changes, and oracle writes docs. gordon can still block a merge on
 contracts, PII tags and quality rules, as CLAUDE.md says; this pipeline does not change that.
+
+Every bug fix starts with a failing test: drake writes it before grayson builds the fix. A test
+that already passes on the old code is allowed only as a guard for behaviour that must stay, and
+the PR names it as a guard. The rules on when a test for a
+[security finding](#rules) may be committed or pushed still apply.
+
+alfred passes everything the builder noticed on to the reviewers as open questions to check, never
+as "known, do not report".
 
 ### 2. Adversarial review
 
@@ -87,6 +95,10 @@ run against the real service works end to end. Neither run tested the sandbox it
 signed-in run: the proof of the sandbox is still the one made with the stand-in model server, plus
 the script's own proof before each run. Two runs are a small sample, so they do not show how useful
 Codex is in general.
+
+damian, red-hood and Codex all stay for routed PRs; their numbers are compared again after about
+five full runs. Until a results log exists (AB#102, not approved yet), each results report keeps
+the numbers.
 
 Repeat the [keychain check](#keychain-check-settled-2026-12-22) after a Codex update or a major
 macOS update. The script does not check the macOS version, so the owner has to remember that one.
@@ -155,7 +167,8 @@ A PR is ready only if alfred confirms all of this:
   never counts.
 - Each required report names the PR's current head (`HEAD`, the commit) and has a passing
   `STATUS`.
-- No reproduced finding is left open.
+- No reproduced finding is left open. Every one is fixed, no matter how small; there is no option
+  to accept one and leave it open.
 
 A story in Needs Michael is never marked ready. Any new commit makes earlier reviews stale, so the
 required reports must be renewed.
