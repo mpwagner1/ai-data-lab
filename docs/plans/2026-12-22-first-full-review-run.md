@@ -18,7 +18,7 @@ One branch and one PR for the change. One agent at a time.
 
 | # | Task | Agent (model) | Depends on | Done when |
 | --- | --- | --- | --- | --- |
-| 1 | Write the failing tests. Nothing is committed or pushed yet | `drake` (Sonnet) | Approval | Each test fails on today's code for the right reason |
+| 1 | Write the failing tests. Nothing is committed or pushed yet | `drake` (Sonnet) | Approval | Each test of the bug fails on today's code for the right reason. A test that already passes there is allowed only as a guard for behaviour that must stay, and is named as a guard (corrected on 2026-12-23) |
 | 2 | Fix it, update the docs that describe it, commit test and fix together, open a draft PR | `grayson` (Sonnet) | 1 | The new tests and the full suite pass; the defect checklist is answered |
 | 3 | Check the contracts and metadata rules | `gordon` (Sonnet) | 2 | No contract is broken, or the needed change is named |
 | 4 | First review | `damian`, then `red-hood` (Sonnet) | 3 | Both report on the PR's current commit |
@@ -49,7 +49,8 @@ counts only.
 ## Results
 
 The change went from the first test to "ready" in 52 minutes, with one of the two allowed fix rounds
-used. Everything found in review was fixed, except one Low that the owner accepted. Counts only; the
+used. Five of the six findings were fixed in the PR. The sixth, a Low, was about this plan's
+own wording for task 1, and is fixed by the correction there. Counts only; the
 details are on the private story.
 
 ### Before the review
@@ -109,3 +110,8 @@ owner started Codex took about 2 minutes, the 28 seconds included.
 2. Keep both reviewers and Codex for routed PRs for now, and compare again after about five runs.
    Until AB#102 (results log, not approved yet) exists, each results report keeps the numbers.
 3. Keep "tests first" for every bug fix.
+
+### Decided by the owner on 2026-12-23
+
+Every reproduced finding is fixed, no matter how small. There is no option to accept one and leave it
+open. Findings accepted earlier, on PRs #226, #229 and #235, are fixed as well.

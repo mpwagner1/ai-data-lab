@@ -409,3 +409,5 @@
 | 2026-12-22 | #236 | grayson | Sonnet | Guide update after the first full run dispatched, on the same branch as the results report. |
 | 2026-12-22 | AB#100 | owner | - | Adopted the three suggestions from the results report. |
 | 2026-12-22 | #236 | grayson | Sonnet | Draft PR 237 opened (86ca753), CI and CodeQL green. He noticed that the guide has no path for a finding the owner accepts; question to the owner. |
+| 2026-12-23 | #236 | owner | - | Decided: every reproduced finding is fixed, no matter how small; none can be accepted and left open. Findings accepted earlier on PRs 226, 229 and 235 are fixed too. |
+| 2026-12-23 | #236 | grayson | Sonnet | Dispatched: add this decision and the three adopted rules to the review guide, on PR 237. |
