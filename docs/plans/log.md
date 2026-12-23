@@ -407,3 +407,5 @@
 | 2026-12-22 | #234 | owner | - | PR 235 merged; AB#50 closed. Follow-up story AB#105 created. |
 | 2026-12-22 | AB#100 | Alfred | Opus | Results report written. |
 | 2026-12-22 | #236 | grayson | Sonnet | Guide update after the first full run dispatched, on the same branch as the results report. |
+| 2026-12-22 | AB#100 | owner | - | Adopted the three suggestions from the results report. |
+| 2026-12-22 | #236 | grayson | Sonnet | Draft PR 237 opened (86ca753), CI and CodeQL green. He noticed that the guide has no path for a finding the owner accepts; question to the owner. |

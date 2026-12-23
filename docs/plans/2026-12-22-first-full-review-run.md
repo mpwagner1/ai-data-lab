@@ -103,9 +103,9 @@ owner started Codex took about 2 minutes, the 28 seconds included.
 - Codex saw the commit before the fix round, not the final one.
 - Nobody knows what all stages missed.
 
-### Suggested changes (not approved yet)
+### Changes adopted by the owner on 2026-12-22
 
 1. Give the builder's side observations to the reviewers as open questions, not as "known".
 2. Keep both reviewers and Codex for routed PRs for now, and compare again after about five runs.
-   AB#102 (results log) would collect the numbers.
+   Until AB#102 (results log, not approved yet) exists, each results report keeps the numbers.
 3. Keep "tests first" for every bug fix.
