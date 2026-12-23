@@ -38,6 +38,10 @@ if args[0] == "exec":
 with (here / "calls.jsonl").open("a") as log:
     log.write(json.dumps(call) + "\n")
 
+if args == ["--version"]:
+    print(behaviour.get("version", "codex-cli 0.172.0"))
+    sys.exit(behaviour.get("version_code", 0))
+
 if args[:2] == ["login", "status"]:
     print(behaviour.get("login", "Logged in using ChatGPT"), file=sys.stderr)
     sys.exit(behaviour.get("login_code", 0))
@@ -141,6 +145,8 @@ class Repo:
     root: Path
     base: str = ""
     head: str = ""
+    # The commit the checkout stays on; pull request commits are built on the side.
+    main: str = ""
     pr: dict[str, Any] = field(default_factory=dict)
     commands: list[list[str]] = field(default_factory=list)
 
@@ -153,15 +159,17 @@ class Repo:
         path.write_text(text, encoding="utf-8")
 
     def commit(self, files: dict[str, str]) -> str:
+        self.git("reset", "-q", "--soft", self.head or self.main)
         for name, text in files.items():
             self.write(name, text)
             self.git("add", "-f", "--", name)
         return self.seal()
 
     def seal(self) -> str:
-        """Commit what is staged as the pull request head, then go back to main's files."""
+        """Commit what is staged as the pull request head, then move the checkout back to main."""
         self.git("commit", "-q", "--allow-empty", "-m", "change")
         self.head = self.git("rev-parse", "HEAD")
+        self.git("reset", "-q", "--soft", self.main)
         return self.head
 
     def run(self, command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
@@ -195,7 +203,7 @@ def repo(tmp_path: Path) -> Repo:
     made.write("app.py", "def total(a: int, b: int) -> int:\n    return a + b\n")
     made.git("add", "-A")
     made.git("commit", "-q", "-m", "base")
-    made.base = made.git("rev-parse", "HEAD")
+    made.base = made.main = made.git("rev-parse", "HEAD")
     made.git("update-ref", "refs/remotes/origin/main", made.base)
     made.commit({"app.py": "def total(a: int, b: int) -> int:\n    return a - b\n"})
     return made

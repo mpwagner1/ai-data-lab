@@ -19,6 +19,10 @@ from pathlib import Path
 from outside_review_source import NotRun
 
 PROFILE = "review"
+# The only version whose sandbox behaviour has been tested. Change it only after testing again.
+CODEX_VERSION = "codex-cli 0.172.0"
+# Codex sends these to the model from its home folder, even with project_doc_max_bytes=0.
+GLOBAL_INSTRUCTIONS = ("AGENTS.md", "AGENTS.override.md")
 REFUSED = "Operation not permitted"
 PROOF_TIMEOUT = 30
 MAX_ANSWER_BYTES = 200_000
@@ -89,6 +93,23 @@ def check_no_api_credential(environ: Mapping[str, str]) -> None:
         raise NotRun(f"{found[0]} is set; only the subscription sign-in is used")
 
 
+def check_no_global_instructions(environ: Mapping[str, str]) -> None:
+    """Refuse if the Codex home has instructions; only their size is looked at."""
+    chosen = environ.get("CODEX_HOME") or os.path.join(environ.get("HOME", ""), ".codex")
+    home = Path(chosen)
+    if not home.is_absolute():
+        raise NotRun("the Codex home is not an absolute path")
+    for name in GLOBAL_INSTRUCTIONS:
+        try:
+            size = os.stat(home / name).st_size
+        except FileNotFoundError:
+            continue
+        except OSError:
+            raise NotRun("the Codex home cannot be checked") from None
+        if size:
+            raise NotRun(f"{name} in the Codex home is not empty; it would be sent to the model")
+
+
 def codex_environment(environ: Mapping[str, str]) -> dict[str, str]:
     """An allowlist, so no cloud, git, password manager or API credential is passed on."""
     env = {name: environ[name] for name in ALLOWED_ENVIRONMENT if name in environ}
@@ -137,6 +158,23 @@ def run_bounded(
             _kill_group(process)
             process.wait()
     return process.returncode
+
+
+def check_version(codex: str, env: Mapping[str, str], cwd: Path) -> None:
+    try:
+        result = subprocess.run(
+            [codex, "--version"],
+            cwd=cwd,
+            env=dict(env),
+            capture_output=True,
+            check=False,
+            timeout=PROOF_TIMEOUT,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise NotRun(f"codex version unknown: {type(error).__name__}") from None
+    if result.returncode != 0 or result.stdout.strip() != CODEX_VERSION.encode("ascii"):
+        wanted = CODEX_VERSION.removeprefix("codex-cli ")
+        raise NotRun(f"codex is not version {wanted}; re-test the sandbox before changing the pin")
 
 
 def check_subscription(codex: str, env: Mapping[str, str], cwd: Path) -> None:
@@ -264,6 +302,7 @@ def prove_sandbox(
 
 
 def exec_command(codex: str, copy: Path, answer: Path) -> list[str]:
+    """The one `codex exec` call, reading the prompt from standard input."""
     command = [codex, "exec", *config_args()]
     command += ["--ephemeral", "--ignore-user-config", "--ignore-rules", "--strict-config"]
     command += ["--skip-git-repo-check", "--json", "--color", "never"]
@@ -294,7 +333,10 @@ def _events(text: str) -> list[dict]:
 
 
 def check_events(events: list[dict]) -> None:
-    """The run must have finished, with no failure and no action that was refused."""
+    """The run must have finished with no reported failure.
+
+    A command the sandbox refused often leaves no event, so refusals cannot all be seen here.
+    """
     types = [event.get("type") for event in events]
     if "turn.failed" in types or "error" in types:
         raise NotRun("codex reported an error")

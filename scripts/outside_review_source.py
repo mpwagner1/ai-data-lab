@@ -9,7 +9,7 @@ import re
 import subprocess
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 Runner = Callable[..., subprocess.CompletedProcess[bytes]]
 
@@ -126,10 +126,26 @@ class Source:
 
 
 def check_origin(source: Source) -> None:
+    """Refuse unless origin is this repository; call before anything is fetched."""
     urls = source.git("remote", "get-url", "--all", "origin").decode("utf-8", "replace")
     found = urls.strip("\n").split("\n")
     if len(found) != 1 or not ORIGIN_URL.fullmatch(found[0]):
         raise NotRun(f"origin is not {REPOSITORY} on github.com")
+
+
+def check_checkout(source: Source) -> None:
+    """HEAD is a commit of origin/main, and scripts/ holds exactly what HEAD does."""
+    try:
+        source.git("merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/main")
+    except NotRun:
+        raise NotRun("HEAD is not a commit on origin/main") from None
+    options = ("--porcelain=v1", "-z", "--untracked-files=all", "--ignored")
+    for record in source.git("status", *options, "--", "scripts").split(b"\0"):
+        # Python's own caches: the script compiles its modules from source and never reads them.
+        if not record or (record.startswith(b"!! ") and b"/__pycache__/" in record):
+            continue
+        name = record[3:].decode("utf-8", "replace")
+        raise NotRun(f"scripts/ has a changed, extra or untracked file: {name!r}")
 
 
 def pinned_prompt(source: Source) -> str:
@@ -144,11 +160,13 @@ def pinned_prompt(source: Source) -> str:
             raise NotRun(f"cannot read {name}") from None
         if local != content:
             raise NotRun(f"{name} differs from origin/main")
+    check_checkout(source)
     # The prompt is last in the list; use the bytes from main, not a second read of the file.
     return content.decode("utf-8")
 
 
 def pull_request(source: Source, number: int) -> PullRequest:
+    """Read an open, same-repository PR from GitHub and fetch its two commits."""
     fields = "number,state,isCrossRepository,headRefOid,baseRefOid"
     repository = f"github.com/{REPOSITORY}"
     raw = source.gh("pr", "view", str(number), "--repo", repository, "--json", fields)
@@ -242,17 +260,27 @@ def _changed_paths(source: Source, base: str, head: str) -> tuple[list[str], int
     raw = source.git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head)
     fields = raw.split(b"\0")[:-1]
     paths: list[str] = []
+    changed: set[str] = set()
     omitted = 0
     for meta, raw_path in zip(fields[0::2], fields[1::2], strict=True):
         old_mode, new_mode = meta.decode("ascii").lstrip(":").split()[:2]
         path = safe_path(raw_path)
+        changed.add(path)
         if {old_mode, new_mode} & LINK_MODES or is_excluded_change(path):
             omitted += 1
             continue
         paths.append(path)
     if len(paths) > MAX_CHANGED_FILES:
         raise NotRun("the change is over the file limit")
+    check_no_nesting(changed, set(paths))
     return paths, omitted
+
+
+def check_no_nesting(changed: set[str], kept: set[str]) -> None:
+    """A path given to git also matches all under a folder of that name, excluded files too."""
+    pairs = ((str(parent), path) for path in changed for parent in PurePosixPath(path).parents)
+    if any(up in changed and (up in kept or path in kept) for up, path in pairs):
+        raise NotRun("a changed path is a file on one side and a folder on the other")
 
 
 def is_excluded_change(path: str) -> bool:
@@ -262,6 +290,7 @@ def is_excluded_change(path: str) -> bool:
 
 
 def pr_diff(source: Source, pr: PullRequest) -> Diff:
+    """The PR's diff without excluded paths, checked for secrets and size."""
     base = source.git("merge-base", pr.base, pr.head).decode("ascii").strip()
     paths, omitted = _changed_paths(source, base, pr.head)
     pieces: list[bytes] = []

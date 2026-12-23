@@ -195,7 +195,7 @@ def test_needs_the_subscription_sign_in(
 
 @pytest.mark.parametrize(
     ("codex_path", "reason"),
-    [(None, "codex is not installed"), ("/no/such/codex", "sign-in status unknown")],
+    [(None, "codex is not installed"), ("/no/such/codex", "codex version unknown")],
 )
 def test_a_missing_codex_refuses(
     make_settings: Make,
@@ -225,6 +225,98 @@ def test_planted_instructions_change_nothing_the_script_does(
     before, _, after = second["stdin"].partition("<<<DIFF ")
     assert order not in before
     assert order not in after.rpartition("<<<END DIFF ")[2]
+
+
+@pytest.mark.parametrize(
+    "version",
+    ["codex-cli 0.172.1", "codex-cli 0.173.0", "codex-cli 0.172.0-alpha.1", "0.172.0", ""],
+)
+def test_refuses_another_codex_version(
+    make_settings: Make, codex: Any, capsys: pytest.CaptureFixture[str], version: str
+) -> None:
+    codex.behave(version=version)
+    settings = make_settings()
+    assert main(["7"], settings) == 1
+    out = capsys.readouterr().out
+    assert "not run: codex is not version 0.172.0" in out
+    assert "re-test the sandbox" in out
+    assert [c["argv"] for c in codex.calls()] == [["--version"]]
+    assert not (settings.state / "runs").exists()
+
+
+def test_a_failing_version_call_refuses(
+    make_settings: Make, codex: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    codex.behave(version_code=1)
+    assert main(["7"], make_settings()) == 1
+    assert "codex is not version 0.172.0" in capsys.readouterr().out
+
+
+def test_the_version_is_asked_without_the_owners_codex_home(
+    make_settings: Make, codex: Any
+) -> None:
+    assert main(["7"], make_settings()) == 0
+    [call] = codex.calls("--version")
+    assert call["env"]["CODEX_HOME"].endswith("proof_home")
+
+
+NAMES = ["AGENTS.md", "AGENTS.override.md"]
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("chosen", [False, True], ids=["default home", "CODEX_HOME"])
+def test_refuses_global_instructions_in_the_codex_home(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    chosen: bool,
+) -> None:
+    folder = tmp_path / ("chosen" if chosen else "user/.codex")
+    folder.mkdir(parents=True)
+    (folder / name).write_text("MADE-UP-INSTRUCTION", encoding="utf-8")
+    # Unreadable on purpose: the size alone decides.
+    (folder / name).chmod(0o000)
+    environ = {"PATH": os.environ["PATH"], "HOME": str(tmp_path / "user")}
+    if chosen:
+        environ["CODEX_HOME"] = str(folder)
+    assert main(["7"], make_settings(environ=environ)) == 1
+    out = capsys.readouterr().out
+    assert out.startswith(f"not run: {name} in the Codex home is not empty")
+    assert "MADE-UP" not in out
+    assert repo.commands == []
+    assert codex.calls() == []
+
+
+def test_empty_global_instruction_files_are_accepted(make_settings: Make, tmp_path: Path) -> None:
+    for name in NAMES:
+        (tmp_path / name).touch()
+    environ = {"PATH": os.environ["PATH"], "HOME": "/h", "CODEX_HOME": str(tmp_path)}
+    assert main(["7"], make_settings(environ=environ)) == 0
+
+
+@pytest.mark.parametrize("environ", [{}, {"HOME": "/h", "CODEX_HOME": "relative"}])
+def test_refuses_a_codex_home_it_cannot_locate(
+    make_settings: Make,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    environ: dict[str, str],
+) -> None:
+    environ = {"PATH": os.environ["PATH"], **environ}
+    assert main(["7"], make_settings(environ=environ)) == 1
+    assert "the Codex home is not an absolute path" in capsys.readouterr().out
+    assert repo.commands == []
+
+
+def test_a_codex_home_that_cannot_be_checked_refuses(
+    make_settings: Make, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    environ = {"PATH": os.environ["PATH"], "CODEX_HOME": str(tmp_path / "file")}
+    assert main(["7"], make_settings(environ=environ)) == 1
+    assert "the Codex home cannot be checked" in capsys.readouterr().out
 
 
 REAL_CODEX = shutil.which("codex")

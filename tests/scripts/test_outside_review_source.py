@@ -95,7 +95,7 @@ def test_git_redirect_variables_are_dropped(make_settings: Make, repo: Any) -> N
         return repo.run(command, **kwargs)
 
     extra = {"GIT_DIR": "/nowhere", "GH_REPO": "other/repo", "GH_HOST": "example.test"}
-    environ = {"PATH": os.environ["PATH"], **extra}
+    environ = {"PATH": os.environ["PATH"], "HOME": "/h", **extra}
     assert main(["7"], make_settings(environ=environ, run=run)) == 0
     assert seen
     assert not [env for env in seen if set(extra) & set(env)]
@@ -322,6 +322,118 @@ def test_size_limits_refuse_rather_than_cut(
 ) -> None:
     monkeypatch.setattr(f"outside_review_source.{limit}", 0)
     assert refused(make_settings, codex, capsys) == reason
+
+
+@pytest.mark.parametrize("inner", ["data/rows.csv", "x/.env", "x/lake/r.csv"])
+def test_a_file_replaced_by_a_folder_refuses(
+    make_settings: Make, repo: Any, codex: Any, capsys: pytest.CaptureFixture[str], inner: str
+) -> None:
+    top = inner.split("/")[0]
+    repo.commit({top: "placeholder\n"})
+    repo.base = repo.head
+    repo.git("rm", "-q", "-f", "--", top)
+    repo.commit({inner: "PRIVATE-ROW\n"})
+    reason = refused(make_settings, codex, capsys)
+    assert reason == "a changed path is a file on one side and a folder on the other"
+
+
+@pytest.mark.parametrize("inner", ["data/rows.csv", "x/.env"])
+def test_a_folder_replaced_by_a_file_refuses(
+    make_settings: Make, repo: Any, codex: Any, capsys: pytest.CaptureFixture[str], inner: str
+) -> None:
+    top = inner.split("/")[0]
+    repo.commit({inner: "PRIVATE-ROW\n"})
+    repo.base = repo.head
+    repo.git("rm", "-q", "-r", "-f", "--", top)
+    repo.commit({top: "now a file\n"})
+    reason = refused(make_settings, codex, capsys)
+    assert reason == "a changed path is a file on one side and a folder on the other"
+
+
+def test_an_omitted_file_replaced_by_a_folder_of_kept_files_refuses(
+    make_settings: Make, repo: Any, codex: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.commit({"x.env": "PRIVATE-ENV\n"})
+    repo.base = repo.head
+    repo.git("rm", "-q", "-f", "--", "x.env")
+    repo.commit({"x.env/kept.py": "KEPT = 1\n"})
+    reason = refused(make_settings, codex, capsys)
+    assert reason == "a changed path is a file on one side and a folder on the other"
+
+
+def test_a_replace_ref_cannot_swap_what_is_checked(
+    make_settings: Make, repo: Any, codex: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.commit({"config.txt": FAKE_TOKEN + "\n"})
+    real = repo.git("rev-parse", f"{repo.head}:config.txt")
+    clean = repo.git("hash-object", "-w", "--stdin", stdin="clean\n")
+    repo.git("replace", real, clean)
+    assert "likely secret" in refused(make_settings, codex, capsys)
+
+
+def test_refuses_a_checkout_that_is_not_on_main(
+    make_settings: Make, repo: Any, codex: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo.git("reset", "-q", "--soft", repo.head)
+    assert refused(make_settings, codex, capsys) == "HEAD is not a commit on origin/main"
+    assert not [c for c in repo.commands if c[0] == "gh"]
+
+
+def test_accepts_an_older_commit_of_main(make_settings: Make, repo: Any) -> None:
+    newer = repo.git("commit-tree", f"{repo.main}^{{tree}}", "-p", repo.main, "-m", "newer")
+    repo.git("update-ref", "refs/remotes/origin/main", newer)
+    assert main(["7"], make_settings()) == 0
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["secrets.py", "socket.py", ".hidden.py", "extra.pyc", "prompts/more.md", "a/b.py"],
+)
+@pytest.mark.parametrize("ignored", [False, True], ids=["untracked", "ignored"])
+def test_refuses_an_extra_file_in_scripts(
+    make_settings: Make,
+    repo: Any,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    name: str,
+    ignored: bool,
+) -> None:
+    repo.write(f"scripts/{name}", "x = 1\n")
+    if ignored:
+        repo.write(".git/info/exclude", "scripts/**\n")
+    assert refused(make_settings, codex, capsys).startswith(
+        "scripts/ has a changed, extra or untracked file"
+    )
+
+
+@pytest.mark.parametrize("change", ["edited", "staged", "removed"])
+def test_refuses_a_changed_file_in_scripts(
+    make_settings: Make,
+    repo: Any,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    change: str,
+) -> None:
+    repo.write("scripts/other.py", "x = 1\n")
+    repo.git("add", "scripts/other.py")
+    repo.git("commit", "-q", "-m", "other")
+    repo.main = repo.git("rev-parse", "HEAD")
+    repo.git("update-ref", "refs/remotes/origin/main", repo.main)
+    if change == "removed":
+        (repo.root / "scripts" / "other.py").unlink()
+    else:
+        repo.write("scripts/other.py", "x = 2\n")
+    if change == "staged":
+        repo.git("add", "scripts/other.py")
+    assert refused(make_settings, codex, capsys).startswith(
+        "scripts/ has a changed, extra or untracked file"
+    )
+
+
+def test_python_caches_in_scripts_do_not_refuse(make_settings: Make, repo: Any) -> None:
+    repo.write("scripts/__pycache__/outside_review_codex.cpython-312.pyc", "cache")
+    repo.write(".git/info/exclude", "__pycache__/\n")
+    assert main(["7"], make_settings()) == 0
 
 
 def test_an_empty_diff_refuses(

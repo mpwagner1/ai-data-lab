@@ -2,6 +2,8 @@
 
 import json
 import os
+import py_compile
+import shutil
 import stat
 import subprocess
 import sys
@@ -15,7 +17,7 @@ from typing import Any
 import pytest
 
 from outside_review import Settings, claim_run, default_settings, main
-from outside_review_source import NotRun
+from outside_review_source import PINNED_FILES, NotRun
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "outside_review.py"
 Make = Callable[..., Settings]
@@ -102,17 +104,141 @@ def test_end_of_input_is_not_a_confirmation(make_settings: Make, repo: Any) -> N
     assert repo.commands == []
 
 
-def test_run_without_a_terminal_is_refused() -> None:
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "7"],
+def start_script(command: list[str]) -> subprocess.CompletedProcess[str]:
+    """Start the script as a program; with no terminal it stops before doing anything."""
+    env = {key: value for key, value in os.environ.items() if key != "CLAUDECODE"}
+    return subprocess.run(
+        [sys.executable, "-B", *command],
         input="7\n",
+        env=env,
         capture_output=True,
         text=True,
         check=False,
         timeout=60,
     )
+
+
+def test_run_without_a_terminal_is_refused() -> None:
+    result = start_script(["-I", str(SCRIPT), "7"])
     assert result.returncode == 1
     assert result.stdout == "not run: an interactive terminal is needed\n"
+
+
+def script_copy(folder: Path) -> Path:
+    for name in PINNED_FILES:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SCRIPT.parents[1] / name, folder / name)
+    return folder / "scripts"
+
+
+# msvcrt does not exist here, so a standard module's optional import of it searches the path.
+PLANTED = ["secrets", "socket", "tempfile", "shutil", "subprocess", "json", "signal", "msvcrt"]
+
+
+def plant(path: Path, marker: Path) -> None:
+    path.write_text(f"open({str(marker)!r}, 'w').close()\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", PLANTED)
+def test_a_file_beside_the_script_never_runs(tmp_path: Path, name: str) -> None:
+    scripts = script_copy(tmp_path)
+    plant(scripts / f"{name}.py", tmp_path / "ran")
+    result = start_script(["-I", str(scripts / "outside_review.py"), "7"])
+    assert result.stdout == "not run: an interactive terminal is needed\n"
+    assert not (tmp_path / "ran").exists()
+
+
+@pytest.mark.parametrize("name", ["outside_review_source", "outside_review_codex"])
+def test_a_planted_cache_file_never_runs(tmp_path: Path, name: str) -> None:
+    scripts = script_copy(tmp_path)
+    source = tmp_path / "planted.py"
+    plant(source, tmp_path / "ran")
+    cached = scripts / "__pycache__" / f"{name}.{sys.implementation.cache_tag}.pyc"
+    # "Unchecked" tells Python to use the cache without comparing it with the source.
+    mode = py_compile.PycInvalidationMode.UNCHECKED_HASH
+    py_compile.compile(str(source), cfile=str(cached), invalidation_mode=mode)
+    result = start_script(["-I", str(scripts / "outside_review.py"), "7"])
+    assert result.stdout == "not run: an interactive terminal is needed\n"
+    assert not (tmp_path / "ran").exists()
+
+
+def test_refuses_to_start_without_isolated_mode(tmp_path: Path) -> None:
+    scripts = script_copy(tmp_path)
+    for name in PLANTED:
+        plant(scripts / f"{name}.py", tmp_path / "ran")
+    result = start_script([str(scripts / "outside_review.py"), "7"])
+    assert result.returncode == 1
+    assert result.stdout.startswith("not run: start it as: python3 -I scripts/outside_review.py")
+    assert not (tmp_path / "ran").exists()
+
+
+def test_an_older_python_is_refused_with_a_clear_message() -> None:
+    code = (
+        "import runpy, sys; sys.version_info = (3, 11, 9); "
+        f"runpy.run_path({str(SCRIPT)!r}, run_name='__main__')"
+    )
+    result = start_script(["-I", "-c", code])
+    assert result.returncode == 1
+    assert result.stdout.startswith("not run: Python 3.12 or later is needed, this is 3.11")
+
+
+@pytest.mark.parametrize("value", ["1", ""])
+def test_refuses_inside_an_agent_session(
+    make_settings: Make, repo: Any, capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    asked: list[str] = []
+    environ = {"PATH": os.environ["PATH"], "HOME": "/h", "CLAUDECODE": value}
+    assert main(["7"], make_settings(environ=environ, ask=asked.append)) == 1
+    assert capsys.readouterr().out.startswith("not run: CLAUDECODE is set")
+    assert asked == []
+    assert repo.commands == []
+
+
+@pytest.mark.parametrize(
+    ("behaviour", "code"),
+    [({"stderr": "MADE-UP-ERROR"}, 0), ({"stderr": "MADE-UP-ERROR", "code": 2}, 1)],
+    ids=["completed", "not run"],
+)
+def test_keeps_the_event_log_and_error_output(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    behaviour: dict[str, Any],
+    code: int,
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    assert main(["7"], settings) == code
+    [path] = results(settings, "*.json")
+    [events] = results(settings, "*.events.jsonl")
+    [errors] = results(settings, "*.stderr.txt")
+    assert events.name == f"{path.stem}.events.jsonl"
+    assert errors.name == f"{path.stem}.stderr.txt"
+    assert '"turn.completed"' in events.read_text()
+    assert "MADE-UP-ERROR" in errors.read_text()
+    assert stat.S_IMODE(events.stat().st_mode) == 0o600
+    assert stat.S_IMODE(errors.stat().st_mode) == 0o600
+    assert not events.is_relative_to(settings.root)
+    assert "MADE-UP-ERROR" not in capsys.readouterr().out
+
+
+def test_kept_logs_are_cut_at_the_size_limit(
+    make_settings: Make, codex: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("outside_review.MAX_EVENT_BYTES", 10)
+    codex.behave(stderr="x" * 100)
+    settings = make_settings()
+    assert main(["7"], settings) == 0
+    [errors] = results(settings, "*.stderr.txt")
+    assert errors.read_text() == "x" * 10
+
+
+def test_an_oversized_event_log_is_not_run(
+    make_settings: Make, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("outside_review_codex.MAX_EVENT_BYTES", 10)
+    assert main(["7"], make_settings()) == 1
+    assert capsys.readouterr().out.splitlines()[-1] == "not run: events is over the size limit"
 
 
 @pytest.mark.parametrize(
@@ -306,8 +432,13 @@ def test_an_unreadable_counter_refuses(
     assert codex.calls("exec") == []
 
 
-def test_default_state_is_in_the_home_folder_not_the_repository() -> None:
+def test_default_state_is_in_the_home_folder_not_the_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A temp folder of its own, so it cannot be mistaken for /tmp.
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
     settings = default_settings()
+    assert tmp_path in settings.outside
     assert not settings.state.is_relative_to(settings.root)
     assert settings.state.is_relative_to(Path.home())
     assert {Path("/tmp"), Path("/var/tmp"), Path.home()} <= set(settings.outside)

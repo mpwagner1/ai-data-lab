@@ -1,8 +1,19 @@
 """Send one pull request of this repository to Codex for a second opinion.
 
-Usage, by the owner only, in a terminal: uv run python scripts/outside_review.py <PR number>
+Usage, by the owner only, in a terminal: python3 -I scripts/outside_review.py <PR number>
 Fails closed: anything that cannot be checked means "not run" and a non-zero exit.
 """
+
+import sys
+
+# Before any other import: without -I, a file beside this one can replace a standard module.
+if __name__ == "__main__" and not sys.flags.isolated:
+    print("not run: start it as: python3 -I scripts/outside_review.py <PR number>")
+    sys.exit(1)
+if __name__ == "__main__" and sys.version_info < (3, 12):
+    found = f"{sys.version_info[0]}.{sys.version_info[1]}"
+    print(f"not run: Python 3.12 or later is needed, this is {found}; use a newer python3 with -I")
+    sys.exit(1)
 
 import json
 import os
@@ -11,16 +22,36 @@ import secrets
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+if __name__ == "__main__":
+
+    def _load(name: str) -> None:
+        """Compile a module beside this file from its source.
+
+        The folder never joins sys.path, so nothing else in it can be imported, and no cached
+        bytecode is read.
+        """
+        path = Path(__file__).resolve().with_name(f"{name}.py")
+        module = type(sys)(name)
+        module.__file__ = str(path)
+        sys.modules[name] = module
+        exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+
+    # In this order: the second imports the first.
+    _load("outside_review_source")
+    _load("outside_review_codex")
+
 from outside_review_codex import (
+    MAX_EVENT_BYTES,
     check_no_api_credential,
+    check_no_global_instructions,
     check_subscription,
+    check_version,
     codex_environment,
     judge_answer,
     prove_sandbox,
@@ -76,12 +107,16 @@ def default_settings() -> Settings:
 
 
 def parse_number(argv: list[str]) -> int:
+    """The single argument, a pull request number."""
     if len(argv) != 1 or not PR_NUMBER.fullmatch(argv[0]):
         raise NotRun("give one pull request number, digits only, and nothing else")
     return int(argv[0])
 
 
 def confirm_owner(number: int, settings: Settings) -> None:
+    """Stop accidents: refuse inside Claude Code, without a terminal or without the number."""
+    if "CLAUDECODE" in settings.environ:
+        raise NotRun("CLAUDECODE is set; an agent must not start an outside review")
     if not settings.is_terminal():
         raise NotRun("an interactive terminal is needed")
     question = f"Only the owner starts an outside review. Type {number} to send PR {number}: "
@@ -99,34 +134,46 @@ def private_folder(path: Path) -> Path:
     return path
 
 
+def _take(slot: Path) -> bool:
+    try:
+        os.close(os.open(slot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    except FileExistsError:
+        return False
+    return True
+
+
 def claim_run(state: Path, day: str) -> None:
     """Take one of today's slots. Creating a file that must not exist is safe for two at once."""
     try:
         runs = private_folder(state / "runs")
-        for slot in range(1, DAILY_LIMIT + 1):
-            try:
-                os.close(
-                    os.open(runs / f"{day}.{slot}", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                )
-                return
-            except FileExistsError:
-                continue
+        if any(_take(runs / f"{day}.{slot}") for slot in range(1, DAILY_LIMIT + 1)):
+            return
     except OSError:
         raise NotRun("the run counter cannot be read or written") from None
     raise NotRun(f"daily limit of {DAILY_LIMIT} runs reached")
 
 
-def write_private(path: Path, text: str) -> None:
+def write_private(path: Path, data: bytes) -> None:
     """Write owner-only, and only ever show a complete file under the final name."""
     partial = path.with_name(path.name + ".partial")
     descriptor = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(text)
+    with os.fdopen(descriptor, "wb") as handle:
+        handle.write(data)
     os.replace(partial, path)
 
 
-def save(settings: Settings, pr: PullRequest, outcome: dict, answer: str | None) -> Path:
-    """Save the run record, and the findings when the run counts."""
+def keep_log(source: Path, target: Path) -> None:
+    """Keep what codex printed, cut at the size limit, so that a run can be checked afterwards."""
+    try:
+        with source.open("rb") as handle:
+            data = handle.read(MAX_EVENT_BYTES)
+    except FileNotFoundError:
+        return
+    write_private(target, data)
+
+
+def save(settings: Settings, pr: PullRequest, outcome: dict, answer: str | None, out: Path) -> Path:
+    """Save the run record and logs, and the findings when the run counts."""
     folder = private_folder(settings.state / "results")
     moment = settings.now()
     name = f"pr{pr.number}-{pr.head[:12]}-{moment:%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
@@ -134,8 +181,10 @@ def save(settings: Settings, pr: PullRequest, outcome: dict, answer: str | None)
     saved = folder / f"{name}.json"
     if answer is not None:
         saved = folder / f"{name}.md"
-        write_private(saved, answer)
-    write_private(folder / f"{name}.json", json.dumps(record, indent=2) + "\n")
+        write_private(saved, answer.encode("utf-8"))
+    for log in ("events.jsonl", "stderr.txt"):
+        keep_log(out / log, folder / f"{name}.{log}")
+    write_private(folder / f"{name}.json", (json.dumps(record, indent=2) + "\n").encode("utf-8"))
     return saved
 
 
@@ -167,10 +216,10 @@ def counted_review(
         verdict = judge_answer(answer, pr.head, marker)
     except (NotRun, KeyboardInterrupt, OSError) as error:
         reason = str(error) if isinstance(error, NotRun) else type(error).__name__
-        record = save(settings, pr, {"result": "not_run", "reason": reason}, None)
+        record = save(settings, pr, {"result": "not_run", "reason": reason}, None, work / "out")
         print(f"record={record}", flush=True)
         raise
-    saved = save(settings, pr, {"result": "completed", "verdict": verdict}, answer)
+    saved = save(settings, pr, {"result": "completed", "verdict": verdict}, answer, work / "out")
     print(f"result=completed verdict={verdict} findings={saved}", flush=True)
 
 
@@ -184,9 +233,11 @@ def review_in(settings: Settings, source: Source, number: int, work: Path) -> No
     (work / "out").mkdir(mode=0o700)
     (work / "proof_home").mkdir(mode=0o700)
     env = codex_environment(settings.environ)
-    check_subscription(settings.codex, env, work / "out")
-    # An empty CODEX_HOME: the proof needs no sign-in and must not depend on the owner's config.
+    # An empty CODEX_HOME: the version and the proof need no sign-in and must not depend on
+    # the owner's config.
     proof_env = {**env, "CODEX_HOME": str(work / "proof_home")}
+    check_version(settings.codex, proof_env, work / "out")
+    check_subscription(settings.codex, env, work / "out")
     prove_sandbox(settings.codex, work / "copy", proof_env, settings.outside)
     marker = secrets.token_hex(16)
     prompt = build_prompt(template, pr, diff, marker)
@@ -194,9 +245,11 @@ def review_in(settings: Settings, source: Source, number: int, work: Path) -> No
 
 
 def start(argv: list[str], settings: Settings) -> None:
+    """Every check in order, then one review in a temporary folder that is removed."""
     number = parse_number(argv)
     confirm_owner(number, settings)
     check_no_api_credential(settings.environ)
+    check_no_global_instructions(settings.environ)
     if settings.state.resolve().is_relative_to(settings.root.resolve()):
         raise NotRun("the state folder is inside the repository")
     source = Source(settings.root, settings.environ, settings.run)

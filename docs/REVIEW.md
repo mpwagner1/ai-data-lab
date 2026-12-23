@@ -37,8 +37,8 @@ A second opinion from a model made by another company, on routed PRs only.
 - Only the owner starts it, as with every outside review (Codex or Gemini).
 - It runs Codex through the project's own [script](../scripts/outside_review.py) with the
   project's own [prompt](../scripts/prompts/outside_review.md), never the Codex plugin. See
-  [Starting a Codex review](#starting-a-codex-review). Stage 2 stays "not run" until AB#98 is done
-  and the first owner-started run has confirmed the sandbox.
+  [Starting a Codex review](#starting-a-codex-review). Stage 2 stays "not run" until AB#96 (both
+  parts) and AB#98 are done and the open [keychain check](#not-in-place-yet) is settled.
 - At most 3 Codex reviews a day.
 - It always comes after red-hood and never replaces it.
 - Findings are saved outside the repo.
@@ -48,35 +48,50 @@ A second opinion from a model made by another company, on routed PRs only.
 The owner runs this in a terminal, from an up-to-date checkout of `main`:
 
 ```
-uv run python scripts/outside_review.py <PR number>
+python3 -I scripts/outside_review.py <PR number>
 ```
 
-It asks for the PR number to be typed again. It needs `git`, a signed-in `gh`, and Codex signed in
-with the ChatGPT subscription; it refuses to run if an OpenAI or Codex API key variable is set.
-It refuses, before anything is sent, unless all of this holds: `origin` is this repository, the
-script and prompt equal the ones on `main`, the PR is open and not from a fork, the size limits are
-met, the diff and copied files hold nothing that looks like a secret, the sandbox proof passes, and
-fewer than 3 runs have started today.
+`-I` is Python's isolated mode: nothing beside the script can stand in for a standard module. The
+script refuses to start without it, or with a `python3` older than 3.12. It needs `git`, a
+signed-in `gh`, and codex-cli 0.172.0 signed in with the ChatGPT subscription. It asks for the PR
+number to be typed again.
 
-The findings and a short run record are saved in `~/.local/state/ai-data-lab/outside-review/`; the
-script prints the path, not the findings. A run counts towards the 3 from the moment Codex is
-called, whatever the result. It is never retried by the script.
+It refuses, before anything is sent, unless all of this holds: `CLAUDECODE` is not set; no OpenAI
+or Codex API key variable is set; `AGENTS.md` and `AGENTS.override.md` in the Codex home are
+missing or empty; `origin` is this repository; `HEAD` is a commit on `main`; `scripts/` has no
+changed, extra or untracked file (Python's `__pycache__` folders aside); the script and prompt
+equal the ones on `main`; the PR is open and not from a fork; the size limits are met; no changed
+path is a file on one side and a folder on the other; the diff and copied files hold nothing that
+looks like a secret; Codex is the version above; the sandbox proof passes; and fewer than 3 runs
+have started today.
+
+The findings, a short run record, Codex's event log and its error output are saved in
+`~/.local/state/ai-data-lab/outside-review/`, readable by the owner only; the script prints paths,
+not content. A run counts towards the 3 from the moment Codex is called, whatever the result. It
+is never retried by the script.
+
+What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
+server and made-up data: `codex exec` applies the permissions profile the script builds, accepts
+every override under `--strict-config`, and does not load the `AGENTS.md` in the copy. No run
+against the real service has been made. Another version is refused until the sandbox has been
+tested again and the version in the script changed.
 
 Limits of what it protects against:
 
 - Only the commands Codex runs are confined, not the Codex program itself. Codex can read your
   files and reach the network as any program of yours can; the sandbox settings and the switched-off
   features are Codex's own, so they are only as good as Codex's handling of them.
-- The sandbox proof runs `codex sandbox`, not `codex exec`. That `exec` applies the same
-  permissions profile has not been confirmed. Until the first owner-started run has confirmed it,
-  treat the sandbox as unproven.
+- A refused action often leaves no trace in Codex's event log, so the script cannot tell that one
+  happened. Such a run can be counted as completed.
+- Whether a sandboxed command can read the macOS keychain is not verified.
 - Commands can still read system folders such as `/Applications`, `/private/etc` and parts of
   `/private/var/db`. The proof covers files and the network, not other system services such as the
   clipboard.
-- Codex may still load your own global instructions from its home folder.
-- The secret check matches known patterns only; it cannot find every secret.
-- The terminal prompt and the comparison with `main` guard against mistakes. They do not stop
-  someone who can change the script or drive your terminal.
+- The secret check knows common patterns only; it cannot find every secret.
+- Codex's sub-agent tools stay on; they run inside the same sandbox.
+- The typed confirmation, the `CLAUDECODE` check and the comparison with `main` stop accidents,
+  not an agent with a shell, which can get past them. The rule that no agent starts an outside
+  review still applies.
 
 ### 3. Fixes
 
@@ -194,6 +209,7 @@ the listed findings and what the fix touched.
 | Missing | Tracked in | What it means today |
 | --- | --- | --- |
 | CodeQL is not enabled | AB#97 | The CodeQL check in stage 4 does not run |
-| Codex script built, not used until AB#98 is done and the first owner-started run has confirmed the sandbox; Gemini not built | AB#96 | Stage 2 is "not run", and the stage 4 Gemini opinion is unavailable |
+| Codex script built, not used yet; Gemini not built | AB#96 | Stage 2 is "not run" until AB#96 (both parts) and AB#98 are done and the keychain check below is settled; the stage 4 Gemini opinion is unavailable |
+| Whether a sandboxed command can read the macOS keychain is not verified | AB#96 | No real run happens before it is |
 | Training and paid-credit settings on the outside accounts are not confirmed | AB#98 | No outside review runs before they are confirmed |
 | The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |
