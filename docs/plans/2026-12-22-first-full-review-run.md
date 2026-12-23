@@ -114,4 +114,5 @@ owner started Codex took about 2 minutes, the 28 seconds included.
 ### Decided by the owner on 2026-12-23
 
 Every reproduced finding is fixed, no matter how small. There is no option to accept one and leave it
-open. Findings accepted earlier, on PRs #226, #229 and #235, are fixed as well.
+open. This also covers findings accepted earlier, on PRs #226, #229 and #235: those still open will be
+fixed in their own PRs.

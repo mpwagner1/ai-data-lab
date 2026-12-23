@@ -411,3 +411,6 @@
 | 2026-12-22 | #236 | grayson | Sonnet | Draft PR 237 opened (86ca753), CI and CodeQL green. He noticed that the guide has no path for a finding the owner accepts; question to the owner. |
 | 2026-12-23 | #236 | owner | - | Decided: every reproduced finding is fixed, no matter how small; none can be accepted and left open. Findings accepted earlier on PRs 226, 229 and 235 are fixed too. |
 | 2026-12-23 | #236 | grayson | Sonnet | Dispatched: add this decision and the three adopted rules to the review guide, on PR 237. |
+| 2026-12-23 | #236 | grayson | Sonnet | The four rules are in the review guide on PR 237 (6d1e958), CI and CodeQL green. He questioned one plan line; Alfred corrected it. |
+| 2026-12-23 | Backlog | Alfred | Opus | Four epics with 17 stories created as New at the request of the owner: AB#107, AB#112, AB#117, AB#122. None started. |
+| 2026-12-23 | #236 | damian | Sonnet | Review of PR 237 dispatched. |
