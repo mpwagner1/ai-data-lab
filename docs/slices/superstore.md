@@ -56,7 +56,8 @@ Exit code **0**. Counts from the log events:
 
 Reading it back with `ingestion.bronze.read_bronze` gives 9994 rows. All 21 source columns are
 text. The metadata columns are filled on every row, including `_sheet_name`, and `_row_number`
-runs from 2 to 9995 with no repeats. `ingest_date` also appears, from the folder name.
+runs from 2 to 9995 with no repeats. `_ingest_date`, the load date from the folder name, also
+appears.
 
 ## Columns
 

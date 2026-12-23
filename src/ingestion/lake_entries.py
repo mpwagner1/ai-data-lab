@@ -5,7 +5,9 @@ is checked; one bad entry raises, even when another match is good. Nothing is ch
 operator repairs a bad entry (docs/BRONZE.md section 5).
 """
 
+import re
 from collections.abc import Callable, Iterable
+from datetime import date
 from pathlib import Path
 
 import polars as pl
@@ -16,6 +18,10 @@ PROBLEM_SYMLINK = "symlink"
 PROBLEM_NOT_FILE = "not_a_regular_file"
 PROBLEM_FOOTER = "unreadable_parquet_footer"
 PROBLEM_HASH = "hash_mismatch"
+PROBLEM_FOLDER_DATE = "invalid_load_date_folder"
+PROBLEM_FOLDER_SYMLINK = "symlinked_load_date_folder"
+
+_LOAD_DATE_FOLDER = re.compile(r"ingest_date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 
 # Some damaged inputs make Polars panic. This is not an `Exception`, so `except Exception` misses
 # it: every handler around a Polars read of untrusted bytes must name it.
@@ -51,6 +57,24 @@ def error_fields(error: Exception) -> dict[str, object]:
     if isinstance(error, BadLakeEntryError):
         fields.update(error.log_fields())
     return fields
+
+
+def load_date_folder_problem(folder: Path) -> str | None:
+    """Why `folder` cannot hold bronze files, or None.
+
+    A load date folder is a real folder, not a symlink, named `ingest_date=YYYY-MM-DD` with a
+    real date. The loader and `read_bronze` both use this.
+    """
+    if folder.is_symlink():
+        return PROBLEM_FOLDER_SYMLINK
+    match = _LOAD_DATE_FOLDER.fullmatch(folder.name)
+    if match is None:
+        return PROBLEM_FOLDER_DATE
+    try:
+        date.fromisoformat(match[1])
+    except ValueError:
+        return PROBLEM_FOLDER_DATE
+    return None
 
 
 def _kind_problem(path: Path) -> str | None:

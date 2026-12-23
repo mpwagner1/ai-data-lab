@@ -1,5 +1,7 @@
 # Metadata columns added to every bronze row (see docs/DATA_MODELING.md).
 # Source columns are not listed: bronze keeps them all as strings.
+# Only stored columns are listed. read_bronze also returns _ingest_date (DATE), the load date from
+# the file's ingest_date=YYYY-MM-DD folder, worked out when reading and not stored.
 columns:
   - name: _file_name
     type: string
