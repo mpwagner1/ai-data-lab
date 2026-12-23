@@ -145,13 +145,15 @@ afterwards.
 For security findings, the test and the fix are committed and pushed together, and only for Medium
 or Low ones. For a Critical or High security finding, including on a PR that is already open, commit
 and push neither the test nor the fix to any branch; set Needs Michael on the finding's own story
-if the finding is older than the PR and in code the PR does not change, and on this PR's story
-otherwise. Ordinary bugs (not security findings), of any severity, are fixed in the PR in the
-normal way.
+if it is an [older problem](#rules), and on this PR's story otherwise. Ordinary bugs (not security
+findings), of any severity, are fixed in the PR in the normal way, except an older problem, which
+gets its own story and PR.
 
 There are two rounds at most. If a finding or a disagreement is still open after two rounds, the
 story goes to Needs Michael, with both sides' reasoning. Stage 3 is not done when it is escalated,
-and a story in Needs Michael is never marked ready.
+and a story in Needs Michael is never marked ready. Giving an older problem its own story does not
+escalate this PR's story; for a Critical or High security finding the PR still waits for the
+owner's answer.
 
 ### 4. Final gate
 
@@ -170,14 +172,12 @@ A PR is ready only if alfred confirms all of this:
   never counts.
 - Each required report names the PR's current head (`HEAD`, the commit) and has a passing
   `STATUS`.
-- No reproduced finding is left open. Every one is fixed, no matter how small; there is no option
-  to accept one and leave it open. The owner decided on one case that is fixed outside this PR: a
-  problem that is older than the PR, in code the PR does not change. It gets its own story and its
-  own PR. It must still be fixed, but it does not hold up this PR. The reviewers confirm that it is
-  older; anything the PR caused or made worse is fixed in the PR. The ready report lists each such
-  problem with its story number, and a security finding as area and severity only. The exception
-  is an older Critical or High security finding: it gets its own private story, set to Needs
-  Michael, and no fix PR. This PR is not marked ready until the owner has said that it does not
+- No reproduced finding is left open. Every one is fixed, however small; none is accepted and left
+  open. An older problem (defined under [Rules](#rules)) gets its own story and its own PR
+  instead: it must still be fixed, but does not hold up this PR, and the ready report lists it with
+  its story number (a security finding as area and severity only). A Critical or High security
+  finding that is an older problem is different: it gets its own private story, set to Needs
+  Michael, and no fix PR, and this PR is not marked ready until the owner has said that it does not
   wait.
 
 A story in Needs Michael is never marked ready. Any new commit makes earlier reviews stale, so the
@@ -203,9 +203,19 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
   about documents, or about something missing, a file and line plus the rule it breaks counts too.
   This does not change what a Codex, Gemini or CodeQL lead needs: a failing test before a fix in
   code.
+- An **older problem** is one that is older than the PR, sits in code the PR does not change
+  (another function in a changed file counts as unchanged), and is not made worse by the PR.
+  `damian` and `red-hood` both confirm this in their reports; until they do, it is not an older
+  problem. Anything the PR caused or made worse is fixed in the PR, in whatever file it is. For a
+  Critical or High security finding, the limits under **Security findings in a public repo** below
+  still apply.
 - Codex, Gemini and CodeQL findings are leads, not verdicts. Before a fix, a lead about code needs
   a failing test, and a lead about a document needs the file and line plus the rule it breaks. If
   you cannot give that, label it `SPECULATIVE` and do not fix it.
+- A finding from damian or red-hood about code that has only a file and line is not dropped for
+  that: drake tries a failing test, and if none can be written it is labelled `SPECULATIVE`. The
+  ready report lists every `SPECULATIVE` finding (a security finding as area and severity only), so
+  the owner sees what was not fixed.
 - If CodeQL blocks a merge on a finding that cannot be reproduced, the owner decides what to do,
   for example by dismissing the alert with a reason; an agent never dismisses an alert.
 - As [SECURITY.md](SECURITY.md) requires for a suppressed finding, a dismissed CodeQL alert is
@@ -248,10 +258,9 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
 - Only for Medium or Low security findings are the test and the fix pushed together.
 - Critical or High security finding: open no fix PR; ask the owner. This includes a PR that is
   already open: commit and push neither the test nor the fix to any branch, and set Needs Michael
-  on the finding's own story if the finding is older than the PR and in code the PR does not
-  change, and on this PR's story otherwise.
+  on the finding's own story if it is an older problem, and on this PR's story otherwise.
 - These limits are for security findings only. Ordinary bugs of any severity are fixed in the PR in
-  the normal way.
+  the normal way, except an older problem, which gets its own story and PR.
 
 ## Report header
 
