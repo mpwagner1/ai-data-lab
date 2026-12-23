@@ -53,7 +53,7 @@
 
 ## Suppressions
 
-- Every ignored advisory or suppressed finding is listed with a reason, owner and expiry date in [risk-register.toml](risk-register.toml); `tests/test_risk_register.py` enforces it.
+- Every ignored advisory or suppressed finding is listed with a reason, owner and expiry date in [risk-register.toml](risk-register.toml); `tests/test_risk_register.py` enforces it. Until AB#128 is done there is one exception, which the test does not check: a dismissed CodeQL alert has these three fields on the private story instead of in the register.
 
 ## Dependencies
 
