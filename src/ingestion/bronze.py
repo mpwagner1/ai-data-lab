@@ -13,13 +13,13 @@ import glob
 import json
 import logging
 import os
-import re
 import secrets
+import stat
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import duckdb
@@ -29,7 +29,12 @@ from ingestion.csv_reader import DEFAULT_SEPARATOR, read_csv_as_strings
 from ingestion.detect import FileFormat, detect_format, validate_format
 from ingestion.excel_reader import read_workbook
 from ingestion.json_reader import read_json, read_ndjson
-from ingestion.lake_entries import error_fields, parquet_problem, usable_entries
+from ingestion.lake_entries import (
+    error_fields,
+    load_date_folder_problem,
+    parquet_problem,
+    usable_entries,
+)
 from ingestion.metadata import hash_file, with_metadata
 from ingestion.parquet_reader import read_parquet_as_strings
 from ingestion.parsed import ParsedPart
@@ -49,7 +54,6 @@ from ingestion.source_config import (
 logger = logging.getLogger(__name__)
 
 _RUN_TS_FORMAT = "%Y%m%dT%H%M%SZ"
-_LOAD_DATE_FOLDER = re.compile(r"ingest_date=([0-9]{4}-[0-9]{2}-[0-9]{2})")
 LANDING_ROOT = Path("data/landing")
 LAKE_ROOT = Path("lake")
 # Delimiter implied by the extension. `.txt` and `.dat` have none: they need config or --delimiter.
@@ -112,7 +116,12 @@ def _already_ingested(source_dir: Path, file_hash: str) -> bool:
         for p in partition_files(source_dir, "ingest_date")
         if p.name.startswith(file_hash) and p.name.endswith(".parquet")
     )
-    return bool(usable_entries("bronze", file_hash, matches, parquet_problem))
+    return bool(usable_entries("bronze", file_hash, matches, _bronze_entry_problem))
+
+
+def _bronze_entry_problem(path: Path) -> str | None:
+    """Why a bronze entry cannot be used, or None: first its folder, then the file itself."""
+    return load_date_folder_problem(path.parent) or parquet_problem(path)
 
 
 def _target_path(source_dir: Path, file_hash: str, run_at: datetime) -> Path:
@@ -324,47 +333,55 @@ def _read_root(lake_root: Path) -> Path:
     return lake_root
 
 
-def _bronze_pattern(source_dir: Path) -> str:
-    """The DuckDB pattern for a source: the folder is literal, only the tail has wildcards."""
-    return str(Path(glob.escape(str(source_dir))) / "**" / "*.parquet")
+def _list_bronze_files(source_dir: Path) -> tuple[list[Path], int]:
+    """Return (the `*.parquet` files under `source_dir`, the number of symlinks found there).
 
-
-def _is_load_date_folder(name: str) -> bool:
-    """True for `ingest_date=YYYY-MM-DD` with a real date."""
-    match = _LOAD_DATE_FOLDER.fullmatch(name)
-    if match is None:
-        return False
-    try:
-        date.fromisoformat(match[1])
-    except ValueError:
-        return False
-    return True
-
-
-def _as_listed(path: Path) -> str:
-    """A folder spelled as DuckDB lists it: `..` and a doubled leading `/` collapsed as text."""
-    return re.sub(r"^//+", "/", os.path.normpath(path))
-
-
-def _check_layout(source: str, source_dir: Path, pattern: str) -> None:
-    """Raise ValueError unless every file the pattern matches is in a load date folder.
-
-    Done before the read: DuckDB does not work out a column nobody asks for, so a check inside
-    the query would let a count or a projection include a misplaced file.
+    A symlink counts if it is a folder or is named `*.parquet`; none is followed. A folder that
+    cannot be listed raises. A source folder that does not exist has no files.
     """
-    rows = duckdb.sql("select file from glob(?)", params=[pattern]).fetchall()
-    expected = _as_listed(source_dir)
-    misplaced = 0
-    for (file,) in rows:
-        folder = Path(file).parent
-        in_source = _as_listed(folder.parent) == expected
-        misplaced += not (in_source and _is_load_date_folder(folder.name))
+    files: list[Path] = []
+    links = 0
+
+    def stop(error: OSError) -> None:
+        if isinstance(error, FileNotFoundError) and error.filename == str(source_dir):
+            return
+        raise error
+
+    for folder, subfolders, names in os.walk(source_dir, onerror=stop):
+        links += sum(Path(folder, name).is_symlink() for name in subfolders)
+        for path in (Path(folder, name) for name in names if name.endswith(".parquet")):
+            mode = path.lstat().st_mode
+            links += stat.S_ISLNK(mode)
+            if stat.S_ISREG(mode):
+                files.append(path)
+    return sorted(files, key=str), links
+
+
+def _checked_files(source: str, source_dir: Path) -> list[str]:
+    """The bronze files of a source, each escaped so DuckDB reads that file and no other.
+
+    Raises ValueError for a symlink, a backslash in a path or a misplaced file, and
+    duckdb.IOException if there are no files. Messages give counts, not paths: a path holds
+    names we did not choose.
+    """
+    files, links = _list_bronze_files(source_dir)
+    if links:
+        raise ValueError(f"{links} symlink(s) under bronze/{source}: links are not read")
+    # DuckDB takes a backslash in a pattern as an escape, so it could read another file.
+    if os.sep != "\\" and any("\\" in str(file) for file in files):
+        raise ValueError(f"a bronze file path under bronze/{source} cannot contain a backslash")
+    misplaced = sum(
+        file.parent.parent != source_dir or load_date_folder_problem(file.parent) is not None
+        for file in files
+    )
     if misplaced:
-        # A count, not the paths: a path holds names we did not choose.
         raise ValueError(
             f"{misplaced} misplaced bronze file(s): every file must be "
             f"bronze/{source}/ingest_date=YYYY-MM-DD/<name>.parquet under the lake root"
         )
+    if not files:
+        raise duckdb.IOException(f"no bronze files found for source {source}")
+    return [glob.escape(str(file)) for file in files]
 
 
 def read_bronze(source: str, lake_root: Path) -> duckdb.DuckDBPyRelation:
@@ -373,24 +390,34 @@ def read_bronze(source: str, lake_root: Path) -> duckdb.DuckDBPyRelation:
     The columns are the stored ones, then `_ingest_date` (DATE) last: the load date, taken from
     the folder each file is in. No other folder name in a path becomes a column.
 
+    The files are listed and checked once, when this is called, and the relation reads those
+    files: one added later is not read, and removing one makes a query fail.
+
     `lake_root` names a folder as written. A root that starts with `~` or `file:` is made absolute
-    under the current directory first. Raises ValueError if the resulting path has a backslash
-    where that is not the path separator, or if a bronze file is not directly inside an
-    `ingest_date=YYYY-MM-DD` folder of the source. The layout is checked when this is called.
+    under the current directory first. Raises ValueError if the resulting path or a file path has
+    a backslash where that is not the path separator, if there is a symlink inside the source
+    folder, if a bronze file is not directly inside an `ingest_date=YYYY-MM-DD` folder of the
+    source, or if a file has its own `_ingest_date` column. Raises duckdb.IOException if the
+    source has no files, and OSError if a folder cannot be listed.
     """
     _validate_source(source)
     source_dir = _source_dir(_read_root(lake_root), source)
-    pattern = _bronze_pattern(source_dir)
-    _check_layout(source, source_dir, pattern)
+    if ".." in source_dir.parts:
+        # DuckDB can collapse `..` as text, which is another folder when it follows a symlink.
+        source_dir = source_dir.resolve()
     # `filename` adds each file's path as a column. Readers refuse source columns that start
     # with `_`, so its name cannot clash with one.
-    return duckdb.sql(
-        "select * exclude (__bronze_path), "
-        "cast(regexp_extract(parse_path(__bronze_path, 'system')[-2], "
-        "'^ingest_date=([0-9]{4}-[0-9]{2}-[0-9]{2})$', 1) as date) as _ingest_date "
-        "from read_parquet(?, hive_partitioning = false, union_by_name = true, "
+    rows = duckdb.sql(
+        "select * from read_parquet(?, hive_partitioning = false, union_by_name = true, "
         "filename = '__bronze_path')",
-        params=[pattern],
+        params=[_checked_files(source, source_dir)],
+    )
+    if any(column.lower() == "_ingest_date" for column in rows.columns):
+        raise ValueError("a bronze file has its own _ingest_date column, which is reserved")
+    return rows.project(
+        "* exclude (__bronze_path), "
+        "cast(regexp_extract(parse_path(__bronze_path, 'system')[-2], "
+        "'^ingest_date=([0-9]{4}-[0-9]{2}-[0-9]{2})$', 1) as date) as _ingest_date"
     )
 
 

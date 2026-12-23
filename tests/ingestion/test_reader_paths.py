@@ -2,9 +2,11 @@
 
 import io
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime
 from pathlib import Path
 
+import duckdb
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
@@ -259,6 +261,175 @@ def test_a_plain_relative_root_works_under_a_key_value_folder(
 
     assert _ids(Path("lake")) == ["own"]
     assert "env" not in bronze.read_bronze("demo", Path("lake")).columns
+
+
+_LATE_FOLDERS = ["extra/ingest_date=2026-11-12", "ingest_date=2026-11-12"]
+_LATE_IDS = ["misplaced", "well-placed"]
+
+
+def _add_by_hand(path: Path, value: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pl.DataFrame({"id": [value]}).write_parquet(path)
+    return path
+
+
+@pytest.mark.parametrize("folder", _LATE_FOLDERS, ids=_LATE_IDS)
+def test_a_file_added_between_the_layout_check_and_the_read_is_not_read(
+    project: Path, monkeypatch: pytest.MonkeyPatch, folder: str
+) -> None:
+    lake = project / "lake"
+    _load_into(lake, project / "own.csv", "own")
+    late = lake / "bronze" / "demo" / folder / "late.parquet"
+    real_sql = duckdb.sql
+
+    def add_then_run(query: str, *args: object, **kwargs: object) -> duckdb.DuckDBPyRelation:
+        if "read_parquet" in query and not late.exists():
+            _add_by_hand(late, "late")
+        return real_sql(query, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(duckdb, "sql", add_then_run)
+        relation = bronze.read_bronze("demo", lake)
+
+    assert late.exists()  # the file really was added inside the call
+    assert relation.project("id").fetchall() == [("own",)]
+
+
+@pytest.mark.parametrize("folder", _LATE_FOLDERS, ids=_LATE_IDS)
+def test_a_file_added_after_read_bronze_returned_is_not_read(project: Path, folder: str) -> None:
+    lake = project / "lake"
+    _load_into(lake, project / "own.csv", "own")
+    relation = bronze.read_bronze("demo", lake)
+
+    _add_by_hand(lake / "bronze" / "demo" / folder / "late.parquet", "late")
+
+    assert relation.project("id").fetchall() == [("own",)]
+    assert relation.count("*").fetchall() == [(1,)]
+
+
+def test_file_and_folder_names_with_pattern_characters_are_each_read_once(
+    project: Path,
+) -> None:
+    # `a1` and `a2` are what `a[1]`, `a?`, `a*` and `a{1,2}` would match if read as patterns.
+    stems = ["a1", "a2", "a[1]", "a?", "a*", "a{1,2}", "a'", 'a"']
+    lake = project / "w [1]*?{1,2}'\"" / "lake"
+    source_dir = lake / "bronze" / "demo"
+    for stem in stems:
+        _add_by_hand(source_dir / "ingest_date=2026-11-11" / f"{stem}.parquet", stem)
+
+    assert sorted(_ids(lake)) == sorted(stems)
+
+
+def test_read_bronze_raises_for_a_parquet_symlink_to_a_file_in_another_lake(
+    project: Path,
+) -> None:
+    _load_into(project / "other" / "lake", project / "other.csv", "sibling")
+    lake = project / "lake"
+    _load_into(lake, project / "own.csv", "own")
+    [target] = (project / "other" / "lake" / "bronze").rglob("*.parquet")
+    [own] = (lake / "bronze").rglob("*.parquet")
+    (own.parent / "linked.parquet").symlink_to(target)
+
+    with pytest.raises(ValueError):
+        bronze.read_bronze("demo", lake)
+
+
+def test_read_bronze_raises_for_a_load_date_folder_that_links_to_another_source(
+    project: Path,
+) -> None:
+    lake = project / "lake"
+    _load_into(lake, project / "own.csv", "own")
+    (project / "other.csv").write_bytes(b"id\nsibling\n")
+    bronze.ingest_file(project / "other.csv", "other", lake, run_at=_RUN_AT)
+    [target] = (lake / "bronze" / "other").iterdir()
+    link = lake / "bronze" / "demo" / "ingest_date=1999-01-01"
+    link.symlink_to(target, target_is_directory=True)
+
+    with pytest.raises(ValueError):
+        bronze.read_bronze("demo", lake)
+
+
+def test_read_bronze_raises_for_a_file_with_a_backslash_in_its_name(project: Path) -> None:
+    lake = project / "lake"
+    _load_into(lake, project / "own.csv", "own")
+    [own] = (lake / "bronze").rglob("*.parquet")
+    _add_by_hand(own.parent / "a\\b.parquet", "by hand")
+
+    with pytest.raises(ValueError, match="backslash"):
+        bronze.read_bronze("demo", lake)
+
+
+def test_read_bronze_raises_for_a_folder_it_cannot_list(
+    project: Path, unlistable: Callable[[Path], AbstractContextManager[None]]
+) -> None:
+    lake = project / "lake"
+    _load_into(lake, project / "own.csv", "own")
+    closed = _add_by_hand(lake / "bronze" / "demo" / "ingest_date=1999-01-01" / "a.parquet", "a")
+
+    with unlistable(closed.parent), pytest.raises(PermissionError):
+        bronze.read_bronze("demo", lake)
+
+
+@pytest.mark.parametrize("make_folder", [False, True], ids=["no-folder", "empty-folder"])
+def test_read_bronze_raises_a_duckdb_io_error_for_a_source_with_no_files(
+    project: Path, make_folder: bool
+) -> None:
+    if make_folder:
+        (project / "lake" / "bronze" / "demo").mkdir(parents=True)
+
+    with pytest.raises(duckdb.IOException):
+        bronze.read_bronze("demo", project / "lake")
+
+
+def test_only_lower_case_parquet_names_are_read_and_dot_names_count(project: Path) -> None:
+    source_dir = project / "lake" / "bronze" / "demo"
+    day = source_dir / "ingest_date=2026-11-11"
+    for name in ["a.parquet", ".hidden.parquet", "b.PARQUET", "c.parquet.tmp"]:
+        _add_by_hand(day / name, name)
+
+    assert sorted(_ids(project / "lake")) == [".hidden.parquet", "a.parquet"]
+
+
+def test_a_query_fails_once_a_listed_file_is_removed(project: Path) -> None:
+    lake = project / "lake"
+    _load_into(lake, project / "own.csv", "own")
+    relation = bronze.read_bronze("demo", lake)
+
+    [own] = (lake / "bronze").rglob("*.parquet")
+    own.unlink()
+
+    with pytest.raises(duckdb.IOException):
+        relation.fetchall()
+
+
+def test_a_root_with_dot_dot_after_a_symlink_reads_what_was_loaded_there(project: Path) -> None:
+    # The `[1]` makes DuckDB treat the path as a pattern, where it collapses `..` as text.
+    _load_into(project / "w[1]" / "lake", project / "other.csv", "sibling")
+    (project / "far" / "inner").mkdir(parents=True)
+    (project / "link").symlink_to(project / "far" / "inner", target_is_directory=True)
+    lake = project / "link" / ".." / "w[1]" / "lake"
+    _load_into(lake, project / "own.csv", "own")
+
+    assert _ids(lake) == ["own"]
+
+
+def test_a_file_name_is_not_read_as_a_pattern_under_a_plain_root(project: Path) -> None:
+    stems = ["a1", "a[1]", "a?", "a*"]
+    day = project / "lake" / "bronze" / "demo" / "ingest_date=2026-11-11"
+    for stem in stems:
+        _add_by_hand(day / f"{stem}.parquet", stem)
+
+    assert sorted(_ids(project / "lake")) == sorted(stems)
+
+
+def test_a_symlinked_source_folder_is_read(project: Path) -> None:
+    lake = project / "lake"
+    _load_into(lake, project / "own.csv", "own")
+    source_dir = lake / "bronze" / "demo"
+    source_dir.rename(project / "moved")
+    source_dir.symlink_to(project / "moved", target_is_directory=True)
+
+    assert _ids(lake) == ["own"]
 
 
 @pytest.mark.parametrize("stem", _NAMES)

@@ -68,9 +68,9 @@ matching entry in every partition is checked on each run, and one bad entry fail
 when another partition holds a good copy (section 5, Unusable lake entries).
 
 **Skip check.** A file counts as already loaded when a bronze entry's name starts with its hash and
-the entry is usable: a regular file (not a symlink) with a readable Parquet footer. Such
-files are skipped before any reader runs (`bronze_skip`), so a changed config does not re-parse
-them. If any matching entry is not usable, the file fails and nothing is written for it. An archive
+the entry is usable: a regular file (not a symlink) with a readable Parquet footer, in a valid load
+date folder (section 5, Unusable lake entries). Such files are skipped before any reader runs
+(`bronze_skip`), so a changed config does not re-parse them. If any matching entry is not usable, the file fails and nothing is written for it. An archive
 is the exception: it is expanded again on a rerun so that each member's hash can be checked
 (section 4).
 
@@ -156,14 +156,24 @@ column called `ingest_date` keeps its own values. (Before 2026-12-22 the load da
 called `ingest_date`.)
 
 `lake_root` names a folder as written. A root that starts with `~` or `file:` is made absolute
-under the current directory first. `read_bronze` raises `ValueError` if the resulting path has a
-backslash in a folder name (except on Windows, where it is the separator).
+under the current directory first. `read_bronze` raises `ValueError` if the resulting path, or
+the path of a bronze file, has a backslash (except on Windows, where it is the separator).
 
-It also raises `ValueError` if any `*.parquet` file under the source is not directly inside an
-`ingest_date=YYYY-MM-DD` folder of that source, with a real date. The message gives the number of
-misplaced files, not their paths. Move them out of `lake/bronze/<source>/`. The layout is checked
-when `read_bronze` is called, not again when the relation is queried, so do not move files into
-the lake by hand in between.
+It also raises `ValueError` in these cases:
+
+- A `*.parquet` file under the source is not directly inside an `ingest_date=YYYY-MM-DD` folder of
+  that source, with a real date. Move it out of `lake/bronze/<source>/`.
+- There is a symlink inside `lake/bronze/<source>/`: a linked folder, or a linked `*.parquet`
+  file. The lake root and `bronze/<source>` themselves may be symlinks.
+- A file has its own `_ingest_date` column, in any letter case.
+
+The messages give counts or the column name, never paths. A folder that cannot be listed raises
+its own error (for example `PermissionError`), and a source with no files raises
+`duckdb.IOException`.
+
+The files are listed and checked once, when `read_bronze` is called, and the relation reads those
+files. A file added later is not read; call `read_bronze` again to see it. Removing a file makes a
+later query fail.
 
 ### Checking an existing lake
 
@@ -337,7 +347,7 @@ is written beside the entry, and the loader never overwrites, moves or deletes i
 | `zone` | Entries checked | A usable entry is | `<problem>` values |
 | --- | --- | --- | --- |
 | `raw` | Every `receive_date=*` entry named `<file_hash>` or `<file_hash>.<ext>` (`.tmp` aside) | A regular file, not a symlink, whose SHA-256 is `<file_hash>` | `symlink`, `not_a_regular_file`, `hash_mismatch` |
-| `bronze` | Every `ingest_date=*` entry named `<file_hash>*.parquet` | A regular file, not a symlink, with a readable Parquet footer | `symlink`, `not_a_regular_file`, `unreadable_parquet_footer` |
+| `bronze` | Every `ingest_date=*` entry named `<file_hash>*.parquet` | A regular file, not a symlink, with a readable Parquet footer, in a folder that is not a symlink and is named `ingest_date=YYYY-MM-DD` with a real date | `invalid_load_date_folder`, `symlinked_load_date_folder`, `symlink`, `not_a_regular_file`, `unreadable_parquet_footer` |
 
 The log line (`bronze_error`, or `bronze_pending reason=failed`) carries `zone`, `file_hash`,
 `bad_entries` (comma-separated `<partition>/<entry name>:<problem>`) and `usable_entries`, the number
@@ -350,8 +360,10 @@ with its own error type (for example `PermissionError`); fix the permissions.
 1. Stop runs for the source. Run `--pending` to list the affected files; it writes nothing.
 2. Move each entry in `bad_entries` out of `lake/raw/<source>/` or `lake/bronze/<source>/`, to a
    folder outside the lake. Move it rather than delete it, so it can be examined. For a symlink,
-   move the link, not its target. Renaming it inside the lake is not enough: `read_bronze` looks
-   at every `*.parquet` file under the source, and raises for one outside a load date folder.
+   move the link, not its target. For a folder problem (`invalid_load_date_folder` or
+   `symlinked_load_date_folder`), move the whole folder or the folder link. Renaming it inside the
+   lake is not enough: `read_bronze` looks at every `*.parquet` file under the source, and raises
+   for one outside a load date folder.
 3. Make sure the bytes can be restored. If `usable_entries` is 0:
    - `raw`: the next run copies the landing file again. If the landing file is gone or has changed,
      put the original bytes back into landing first (their SHA-256 must equal `file_hash`).
@@ -453,8 +465,8 @@ config message can echo config text.
 - **What the entry checks cover.** Only entries for files that are in landing during a run (or
   `--pending`) are checked. The bronze check reads the Parquet footer, not the data pages, so damage
   inside the data is not detected. It does not check that the footer's rows match the raw bytes.
-  Partition folders themselves are not checked. Each run hashes the raw copy of every landing file,
-  which adds read time.
+  Of the partition folders, only the bronze load date folders are checked. Each run hashes the raw
+  copy of every landing file, which adds read time.
 - **Durability.** The `fsync` calls cover the published file and its folder. A partition folder
   created by the same write is not synced into its own parent. On macOS, `fsync` does not force the
   drive's own cache to disk. The publish step needs a POSIX system (it opens a folder to sync it).

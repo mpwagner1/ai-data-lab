@@ -582,6 +582,7 @@ _STRAY_FOLDERS = [
     "ingest_date=infinity",  # DuckDB casts this and `epoch` to a date without complaint
     "ingest_date=epoch",
     "ingest_date=2026-11-11/sub",  # the load date is not the last folder
+    "x/ingest_date=2026-11-11",  # a real load date folder, one level too deep
 ]
 
 
@@ -604,6 +605,20 @@ def test_read_bronze_raises_for_a_file_outside_a_load_date_folder(
         read_bronze("orders", lake).count("*").fetchall()
     with pytest.raises(ValueError, match="1 misplaced"):
         read_bronze("orders", lake).project("id").fetchall()
+
+
+@pytest.mark.parametrize("column", ["_ingest_date", "_INGEST_DATE"])
+def test_read_bronze_raises_for_a_file_with_its_own_load_date_column(
+    tmp_path: Path, column: str
+) -> None:
+    lake = tmp_path / "lake"
+    ingest_csv(_landing_csv(tmp_path, "widgets.csv", "id\n1\n"), "widgets", lake, run_at=RUN_AT)
+    [good] = _parquet_files(lake)
+    by_hand = pl.DataFrame({"id": ["2"], column: ["2020-01-01"]})
+    by_hand.write_parquet(good.parent / "by_hand.parquet")
+
+    with pytest.raises(ValueError):
+        read_bronze("widgets", lake)
 
 
 def test_read_bronze_raises_for_a_source_with_no_files(tmp_path: Path) -> None:

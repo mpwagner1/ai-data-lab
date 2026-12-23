@@ -375,6 +375,82 @@ def test_pending_reports_an_unusable_member_entry_and_lists_the_rest(
     assert 'reason="ready"' in caplog.text
 
 
+REFUSED_DAYS = ["2026-02-30", "garbage"]  # `read_bronze` refuses a file in such a folder
+
+
+@pytest.mark.parametrize("force", [False, True])
+@pytest.mark.parametrize("day", REFUSED_DAYS)
+def test_bronze_entry_in_a_refused_folder_fails_the_file_and_adds_nothing(
+    project: Path, caplog: pytest.LogCaptureFixture, day: str, force: bool
+) -> None:
+    digest = hash_file(_landing(project))
+    entry = _plant_bronze(project, digest, _good_bronze, day=day)
+    caplog.set_level(logging.INFO)
+
+    assert _run(project, force=force).failed == 1
+
+    assert _entries(project, "bronze") == [entry]
+    assert "event=bronze_skip" not in caplog.text
+    assert BAD in caplog.text
+    assert 'zone="bronze"' in caplog.text
+    assert f"ingest_date={day}/{entry.name}:" in caplog.text
+    assert "usable_entries=0" in caplog.text
+    assert SECRET not in caplog.text
+    assert str(project) not in caplog.text
+
+
+@pytest.mark.parametrize("day", REFUSED_DAYS)
+def test_pending_reports_a_file_with_a_bronze_entry_in_a_refused_folder(
+    project: Path, caplog: pytest.LogCaptureFixture, day: str
+) -> None:
+    digest = hash_file(_landing(project))
+    entry = _plant_bronze(project, digest, _good_bronze, day=day)
+    caplog.set_level(logging.INFO)
+
+    assert _pending(project) == 1
+
+    assert 'reason="failed"' in caplog.text
+    assert BAD in caplog.text
+    assert 'zone="bronze"' in caplog.text
+    assert f"ingest_date={day}/{entry.name}:" in caplog.text
+    assert _entries(project, "bronze") == [entry]
+
+
+@pytest.mark.parametrize("day", REFUSED_DAYS)
+def test_bronze_entry_in_a_refused_folder_beside_a_good_one_still_fails(
+    project: Path, caplog: pytest.LogCaptureFixture, day: str
+) -> None:
+    digest = hash_file(_landing(project))
+    _plant_bronze(project, digest, _good_bronze, day="2026-01-01")
+    _plant_bronze(project, digest, _good_bronze, day=day)
+    caplog.set_level(logging.INFO)
+
+    assert _run(project).failed == 1
+
+    assert "usable_entries=1" in caplog.text
+    assert len(_entries(project, "bronze")) == 2
+
+
+def test_bronze_entry_in_a_symlinked_load_date_folder_fails_the_file(
+    project: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    digest = hash_file(_landing(project))
+    elsewhere = project / "elsewhere"
+    elsewhere.mkdir()
+    source_dir = project / "lake" / "bronze" / "demo"
+    source_dir.mkdir(parents=True)
+    (source_dir / "ingest_date=2026-01-01").symlink_to(elsewhere, target_is_directory=True)
+    entry = _plant_bronze(project, digest, _good_bronze)
+    caplog.set_level(logging.INFO)
+
+    assert _run(project).failed == 1
+
+    assert _entries(project, "bronze") == [entry]
+    assert "event=bronze_skip" not in caplog.text
+    assert BAD in caplog.text
+    assert f"ingest_date=2026-01-01/{entry.name}:" in caplog.text
+
+
 @pytest.mark.parametrize("kind", RAW_KINDS)
 def test_unusable_raw_entry_is_not_treated_as_received(project: Path, kind: str) -> None:
     path = _landing(project)
