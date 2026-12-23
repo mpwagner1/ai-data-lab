@@ -144,8 +144,10 @@ afterwards.
 
 For security findings, the test and the fix are committed and pushed together, and only for Medium
 or Low ones. For a Critical or High security finding, including on a PR that is already open, commit
-and push neither the test nor the fix to any branch; set the story to Needs Michael. Ordinary bugs
-(not security findings), of any severity, are fixed in the PR in the normal way.
+and push neither the test nor the fix to any branch; set Needs Michael on the finding's own story
+if the finding is older than the PR and in code the PR does not change, and on this PR's story
+otherwise. Ordinary bugs (not security findings), of any severity, are fixed in the PR in the
+normal way.
 
 There are two rounds at most. If a finding or a disagreement is still open after two rounds, the
 story goes to Needs Michael, with both sides' reasoning. Stage 3 is not done when it is escalated,
@@ -173,9 +175,10 @@ A PR is ready only if alfred confirms all of this:
   problem that is older than the PR, in code the PR does not change. It gets its own story and its
   own PR. It must still be fixed, but it does not hold up this PR. The reviewers confirm that it is
   older; anything the PR caused or made worse is fixed in the PR. The ready report lists each such
-  problem with its story number, and a security finding as area and severity only. An older
-  Critical or High security finding gets its own private story, set to Needs Michael, and no fix
-  PR. This PR is not marked ready until the owner has said whether it waits.
+  problem with its story number, and a security finding as area and severity only. The exception
+  is an older Critical or High security finding: it gets its own private story, set to Needs
+  Michael, and no fix PR. This PR is not marked ready until the owner has said that it does not
+  wait.
 
 A story in Needs Michael is never marked ready. Any new commit makes earlier reviews stale, so the
 required reports must be renewed.
@@ -244,8 +247,9 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
 - A test that reproduces an unfixed security finding is never pushed on its own.
 - Only for Medium or Low security findings are the test and the fix pushed together.
 - Critical or High security finding: open no fix PR; ask the owner. This includes a PR that is
-  already open: commit and push neither the test nor the fix to any branch, and set the story to
-  Needs Michael.
+  already open: commit and push neither the test nor the fix to any branch, and set Needs Michael
+  on the finding's own story if the finding is older than the PR and in code the PR does not
+  change, and on this PR's story otherwise.
 - These limits are for security findings only. Ordinary bugs of any severity are fixed in the PR in
   the normal way.
 
