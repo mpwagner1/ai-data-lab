@@ -14,7 +14,7 @@ The names below (grayson, drake, damian, red-hood, lucius, oracle, alfred) are A
 | --- | --- | --- | --- |
 | 1. First pass (every PR) | alfred | grayson builds (lucius for CI and infrastructure), drake tests (first, for a bug fix), damian and red-hood review | damian and red-hood have reported |
 | 2. Adversarial review (routed PRs only) | the owner, never an agent | Codex | findings are saved outside the repo, or the stage is reported as "not run" |
-| 3. Fixes | alfred | drake, grayson, damian, red-hood | the fixes pass re-review; a story sent to Needs Michael is not done |
+| 3. Fixes | alfred | drake, grayson (lucius for CI and infrastructure), damian, red-hood | the fixes pass re-review; a story sent to Needs Michael is not done |
 | 4. Final gate | alfred | alfred; optional Gemini opinion on routed PRs, started only by the owner; the owner approves | the PR is marked ready and the story is Resolved; only the owner merges |
 
 A PR is **routed** when it touches untrusted input, credentials, CI, permissions, publishing,
@@ -137,7 +137,8 @@ afterwards.
 
 ### 3. Fixes
 
-1. drake reproduces each outside finding as a failing test.
+1. drake reproduces each outside finding about code as a failing test; for one about a document,
+   the file and line plus the rule it breaks is checked instead.
 2. grayson fixes it (lucius for CI and infrastructure).
 3. damian and red-hood review again, so their reports name the final commit.
 
@@ -173,8 +174,8 @@ A PR is ready only if alfred confirms all of this:
   own PR. It must still be fixed, but it does not hold up this PR. The reviewers confirm that it is
   older; anything the PR caused or made worse is fixed in the PR. The ready report lists each such
   problem with its story number, and a security finding as area and severity only. An older
-  Critical or High security finding still goes to Needs Michael, and the owner decides whether this
-  PR waits; until he has decided, the PR is not marked ready.
+  Critical or High security finding gets its own private story, set to Needs Michael, and no fix
+  PR. This PR is not marked ready until the owner has said whether it waits.
 
 A story in Needs Michael is never marked ready. Any new commit makes earlier reviews stale, so the
 required reports must be renewed.
