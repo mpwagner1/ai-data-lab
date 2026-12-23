@@ -433,3 +433,5 @@
 | 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at d19c4b4: both PASS, files and description. Marked ready. |
 | 2026-12-23 | #236 | owner | - | PR 237 merged; AB#100 closed. |
 | 2026-12-23 | #238 | drake | Sonnet | AB#129: failing tests for the removal of the daily Codex limit dispatched. |
+| 2026-12-23 | #238 | drake | Sonnet | Tests written, not committed: 6 fail on today's script as intended, the rest are guards; each part of the change proven in a throwaway copy. |
+| 2026-12-23 | #238 | grayson | Sonnet | Build dispatched: remove the limit, keep a check that the result can be saved. |
