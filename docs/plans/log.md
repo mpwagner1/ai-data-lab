@@ -440,3 +440,7 @@
 | 2026-12-23 | #238 | red-hood | Sonnet | PR 239 at 2e47761: 2 Low caused by the PR, 4 Low older, 1 SPECULATIVE. Two older ones, confirmed by both reviewers, have their own stories. |
 | 2026-12-23 | #238 | owner (Codex) | codex-cli 0.172.0 | PR 239 at 2e47761: completed, 4 leads, 3 known and 1 new. The owner rated the one marked High as Low, and kept older problems in their own PRs. |
 | 2026-12-23 | #238 | drake | Sonnet | Fix round 1: failing tests dispatched. |
+| 2026-12-23 | #238 | drake | Sonnet | Fix round 1: all 6 findings reproduced, 23 failing tests. |
+| 2026-12-23 | #238 | grayson | Sonnet | Fix round 1 pushed (2335c29); 1555 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #238 | damian, red-hood | Sonnet | PR 239 at 2335c29: both PASS; several reproduced side effects filed as notes. |
+| 2026-12-23 | #238 | drake | Sonnet | Fix round 2 (last), for those notes: failing tests dispatched. |
