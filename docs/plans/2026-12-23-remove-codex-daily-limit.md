@@ -1,7 +1,7 @@
 # Plan: remove the daily limit on Codex reviews
 
 Date: 2026-12-23
-Status: Approved by the owner on 2026-12-23. In progress (issue #238).
+Status: Done for this repo (PR #239, merged 2026-12-23). Task 6 is still open and follows with AB#95.
 
 ## Goal
 

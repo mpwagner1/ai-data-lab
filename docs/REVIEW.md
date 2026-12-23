@@ -12,27 +12,37 @@ The names below (grayson, drake, damian, red-hood, lucius, oracle, alfred) are A
 
 | Stage | Who starts it | Who does it | When it ends |
 | --- | --- | --- | --- |
-| 1. First pass (every PR) | alfred | grayson builds (lucius for CI and infrastructure), drake tests (first, for a bug fix), damian and red-hood review | damian and red-hood have reported |
+| 1. First pass (every PR) | alfred | grayson builds (lucius for CI and infrastructure), drake tests (first, for a bug fix), the [reviewers](#who-reviews) review | the reviewers have reported |
 | 2. Adversarial review (routed PRs only) | the owner, never an agent | Codex | findings are saved outside the repo, or the stage is reported as "not run" |
-| 3. Fixes | alfred | drake, grayson (lucius for CI and infrastructure), damian, red-hood | the fixes pass re-review; a story sent to Needs Michael is not done |
+| 3. Fixes | alfred | drake, grayson (lucius for CI and infrastructure), damian; red-hood only [if he returns](#3-fixes) | the fixes pass the recheck; a story sent to Needs Michael is not done |
 | 4. Final gate | alfred | alfred; optional Gemini opinion on routed PRs, started only by the owner; the owner approves | the PR is marked ready and the story is Resolved; only the owner merges |
 
 A PR is **routed** when it touches untrusted input, credentials, CI, permissions, publishing,
-dependencies or agent instructions (`CLAUDE.md`, `AGENTS.md`, `.claude/`). alfred records routed
-yes or no, with the reason, in the PR body and checks again after each fix. If unsure, the PR is
-routed.
-
-damian and red-hood review every PR. On routed PRs, Codex stays as well. The three are compared
-again after about five full runs. Until a results log exists (AB#102, not approved yet), each
-results report keeps the numbers.
+dependencies or agent instructions (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `docs/REVIEW.md`,
+`scripts/prompts/`). alfred records routed yes or no, with the reason, in the PR body and checks
+again after each fix. If unsure, the PR is routed.
 
 A PR stays a draft until stages 1 to 3 are done.
 
+### Who reviews
+
+damian and red-hood review every PR, except a documentation PR, which has one reviewer: damian. A
+**documentation PR** changes only documents, is not [routed](#stages), and none of its documents
+holds rules that agents or reviewers follow, or security or access rules (for example
+[SECURITY.md](SECURITY.md), [risk-register.toml](risk-register.toml) and
+[DATABRICKS.md](DATABRICKS.md) hold such rules). If unsure, both review. alfred checks this again
+after each fix. For a [possible security finding](#rules), red-hood joins a documentation PR and is
+then one of its reviewers.
+
+On routed PRs, Codex stays as well. The three are compared again after about five full runs. Until
+a results log exists (AB#102, not approved yet), each results report keeps the numbers.
+
 ### 1. First pass
 
-Every PR is opened as a draft. grayson builds, drake tests, and damian and red-hood review. lucius
-builds CI and infrastructure changes, and oracle writes docs. gordon can still block a merge on
-contracts, PII tags and quality rules, as CLAUDE.md says; this pipeline does not change that.
+Every PR is opened as a draft. grayson builds, drake tests, and the [reviewers](#who-reviews)
+review. lucius builds CI and infrastructure changes, and oracle writes docs. gordon can still block
+a merge on contracts, PII tags and quality rules, as CLAUDE.md says; this pipeline does not change
+that.
 
 Every bug fix starts with a failing test: drake writes it before the builder starts, whether that
 is grayson or lucius (CI and infrastructure). A test that already passes on the old code is allowed
@@ -153,16 +163,23 @@ afterwards.
    red-hood finding about code that has only a file and line. For a finding about a document, or
    about something missing, the file and line plus the rule it breaks is checked. What counts as
    reproduced is stated once, under [Findings](#rules).
-2. grayson fixes each reproduced finding (lucius for CI and infrastructure), as the
-   [Findings rules](#rules) allow.
-3. damian and red-hood review again, so their reports name the final commit.
+2. grayson fixes each reproduced finding (lucius for CI and infrastructure), except
+   [leftovers](#rules) and [older problems](#rules). The [Findings rules](#rules) say what may be
+   fixed. There is at most one combined wording fix per round.
+3. damian does the one recheck of the round. red-hood returns only if the fix touches security or a
+   finding of his, or for a [possible security finding](#rules). A fix **touches security** when it
+   changes any of these: something on the routed list under [Stages](#stages); a document with rules
+   of the kind named under [Who reviews](#who-reviews); logging or error messages; error handling in
+   a check; file paths, or file reads and writes; reruns or concurrency. This only decides whether
+   red-hood returns; it does not make a PR routed. damian says in each recheck report whether the
+   fix touches security, alfred checks that too, and if unsure, red-hood returns.
 
 For security findings, the test and the fix are committed and pushed together, and only for Medium
 or Low ones. For a Critical or High security finding, including on a PR that is already open, commit
 and push neither the test nor the fix to any branch; set Needs Michael on the finding's own story
 if it is an [older problem](#rules), and on this PR's story otherwise. Ordinary bugs (not security
-findings), of any severity, are fixed in the PR in the normal way, except an older problem, which
-gets its own story and PR.
+findings), of any severity, are fixed in the PR in the normal way, except leftovers and older
+problems.
 
 There are two rounds at most. If a finding or a disagreement is still open after two rounds, the
 story goes to Needs Michael, with both sides' reasoning. Stage 3 is not done when it is escalated,
@@ -182,33 +199,36 @@ A PR is ready only if alfred confirms all of this:
   Medium or higher and on other alerts at Error level. According to GitHub's documentation, it
   also blocks while the analysis is still running or if the tool is not configured. CodeQL runs
   outside the CI workflow, so `CI green` does not include it.
-- The required reports exist: damian's, and a first-pass red-hood report, on every PR.
+- The required reports exist: one from each [reviewer](#who-reviews) of the PR.
 - Each required report was returned by the reviewer to alfred in the session. A PR comment alone
   never counts.
-- Each required report names the PR's current head (`HEAD`, the commit) and has a passing
-  `STATUS`.
-- No reproduced finding is left open. Every one is fixed, however small; none is accepted and left
-  open. An older problem (defined under [Rules](#rules)) gets its own story and its own PR
-  instead: it must still be fixed, but does not hold up this PR, and the ready report lists it with
-  its story number (a security finding as area and severity only). A Critical or High security
-  finding that is an older problem is different: it gets its own private story, set to Needs
-  Michael, and no fix PR, and this PR is not marked ready until the owner has said that it does not
-  wait.
+- Each required report has a passing `STATUS`. damian's names the PR's current head (`HEAD`, the
+  commit). For red-hood, his latest report is the one that must pass: an older pass never replaces
+  a newer fail. It may name an earlier commit only if no later commit [touches security](#3-fixes)
+  or a finding of his; otherwise he reviews again, and his report names the current head.
+- No reproduced finding is left open. Every one is fixed in this PR, except
+  [leftovers](#rules) and [older problems](#rules): these must still be fixed, but do not hold up
+  this PR, and the ready report lists each with its story number (a security finding as area and
+  severity only). A Critical or High security finding that is an older problem is different: it
+  gets its own private story, set to Needs Michael, and no fix PR, and this PR is not marked ready
+  until the owner has said that it does not wait.
 
-A story in Needs Michael is never marked ready. Any new commit makes earlier reviews stale, so the
-required reports must be renewed.
+A story in Needs Michael is never marked ready.
 
 alfred lists every "not run", stage 2 included, in the ready report. A stage 2 "not run" does not
 count as passed; the owner decides whether to merge without it.
 
 On routed PRs, an optional Gemini opinion on the diff only, started only by the owner, runs before
-the PR is marked ready. It comes first because a fix made later would make the reviews stale. Its
-findings go on the private story and get one reproduce-first round. A Gemini finding that leads to
-a fix gets the same re-review as any other fix. The Gemini opinion is unavailable until AB#104
+the PR is marked ready, so that any fix it leads to is rechecked first. Its findings go on the
+private story and get one reproduce-first round. A Gemini finding that leads to a fix gets the same
+recheck as any other fix. The Gemini opinion is unavailable until AB#104
 (Google settings) is done and its script is built and merged
 (AB#96).
 
 Then the PR is marked ready and the story is set to Resolved. Only the owner approves and merges.
+
+After each merge, alfred leaves a short handoff note on the next story and the owner types
+`/clear`, so that story starts in a new session.
 
 ## Rules
 
@@ -224,7 +244,7 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
   any other finding. If a finding that needs a fix in code is reproduced but drake cannot write a
   failing test for it, it stays reproduced and open. It is not `SPECULATIVE` and is not fixed yet:
   the PR is not ready and the story goes to Needs Michael, where the owner decides how it is fixed
-  and checked. For an older problem, its own story goes to Needs Michael instead, and the
+  and checked. For an older problem, the story that holds it goes to Needs Michael instead, and the
   older-problem rule decides whether this PR waits.
 - `SPECULATIVE` is only for a finding that nobody could reproduce in any of these ways. A finding
   is not dropped for arriving without a reproduction: before one about code is labelled
@@ -233,11 +253,25 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
   was not fixed.
 - An **older problem** is one that is older than the PR, sits in code or text the PR does not
   change (another function in a changed file, or another passage in a changed document, counts as
-  unchanged), and is not made worse by the PR. `damian` and `red-hood` both confirm this in their
-  reports; until they do, it is not an older problem. Anything the PR caused or made worse is fixed
-  in the PR, in whatever file it is. If the PR's change makes an old passage wrong or
+  unchanged), and is not made worse by the PR. Until the reviewers [agree](#rules) on this, it is
+  not an older problem. It gets its own story and PR, unless it is a leftover. Anything the PR
+  caused or made worse is fixed in the PR, in whatever file it is; the one exception is a leftover,
+  which may be something the PR caused. If the PR's change makes an old passage wrong or
   contradictory, that is caused by the PR. For a Critical or High security finding, the limits
   under **Security findings in a public repo** below still apply.
+- A **leftover** is a reproduced finding that is rare and minor, which means all of these hold: it
+  is not a security finding; it does not happen in normal use (for a finding in a document: a reader
+  who follows the text in normal work would not do the wrong thing); if it does happen, no data is
+  lost or wrong, and no check that failed, errored or did not run is reported as passed; it cannot
+  let a step, review or approval be skipped; and the reviewers [agree](#rules). If unsure, it is not
+  a leftover. Once the reviewers pass, alfred puts the leftovers into one shared cleanup story. They
+  still get fixed, but together, and the ready report lists each one with that story's number.
+- To **agree** that a finding is a leftover or an older problem takes damian, and red-hood if he has
+  seen the finding, each in a report that names it. An outside tool, the builder and alfred never
+  count. The exception is a **possible security finding**: one that any source calls a security
+  finding, or where there is doubt. Both damian and red-hood must then say whether it is one, how
+  severe it is and whether it is an older problem, and red-hood returns for that, on a documentation
+  PR too.
 - Codex, Gemini and CodeQL findings are leads, not verdicts: each is reproduced, or not, as above.
 - If CodeQL blocks a merge on a `SPECULATIVE` finding, the owner decides what to do, for example
   by dismissing the alert with a reason; an agent never dismisses an alert.
@@ -254,6 +288,12 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
 - A dependency or security fix first lists every affected file in the whole repo (lock files,
   requirements files, `pyproject.toml`) in the report. "Verified" means each listed file was
   checked.
+
+**Tests**
+
+- The full test suite (`uv run pytest`) runs once for the first pass and once per fix round, by the
+  builder (grayson; lucius when he builds), and in CI. Everyone else runs only the related tests,
+  which include any test needed to prove or check a finding.
 
 **Outside models**
 
@@ -283,8 +323,7 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
 - Critical or High security finding: open no fix PR; ask the owner. This includes a PR that is
   already open: commit and push neither the test nor the fix to any branch, and set Needs Michael
   on the finding's own story if it is an older problem, and on this PR's story otherwise.
-- These limits are for security findings only. Ordinary bugs of any severity are fixed in the PR in
-  the normal way, except an older problem, which gets its own story and PR.
+- These limits are for security findings only; [stage 3](#3-fixes) covers other bugs.
 
 ## Report header
 
