@@ -76,9 +76,14 @@ is never retried by the script.
 
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts
-every override under `--strict-config`, and does not load the `AGENTS.md` in the copy. No run
-against the real service has been made, so signed-in runs are untested. Another version is refused
-until the sandbox has been tested again and the version in the script changed.
+every override under `--strict-config`, and does not load the `AGENTS.md` in the copy. Another
+version is refused until the sandbox has been tested again and the version in the script changed.
+
+One real review has completed: on 2026-12-22 the owner started it on
+[PR 229](https://github.com/mpwagner1/ai-data-lab/pull/229) with codex-cli 0.172.0. It shows that
+a signed-in run against the real service works end to end. Its leads were ones our own reviewers
+had already seen. It was one run on a one-line change, so it does not show how useful Codex is on a
+larger change (AB#100).
 
 Repeat the [keychain check](#keychain-check-settled-2026-12-22) after a Codex update or a major
 macOS update. The script does not check the macOS version, so the owner has to remember that one.
@@ -136,8 +141,12 @@ A PR is ready only if alfred confirms all of this:
 
 - [CI green](../.github/workflows/ci.yml) passes. This one job requires ruff, sqlfluff, pytest,
   actionlint, zizmor and the dependency audit to succeed.
-- CodeQL passes. Until it is enabled (AB#97), a CodeQL "not run" does not block. Once it is
-  enabled, "not run" blocks.
+- CodeQL passes. It has been on since 2026-12-22 (GitHub's default setup, for Python and GitHub
+  Actions), so a CodeQL "not run" now blocks. A branch ruleset on `main` requires its results, and
+  a separate rule still requires `CI green`. The ruleset blocks a merge on security alerts of
+  Medium or higher and on other alerts at Error level. According to GitHub's documentation, it
+  also blocks while the analysis is still running or if the tool is not configured. CodeQL runs
+  outside the CI workflow, so `CI green` does not include it.
 - The required reports exist: damian's, and a first-pass red-hood report, on every PR.
 - Each required report was returned by the reviewer to alfred in the session. A PR comment alone
   never counts.
@@ -236,7 +245,7 @@ the listed findings and what the fix touched.
 
 | Missing | Tracked in | What it means today |
 | --- | --- | --- |
-| CodeQL is not enabled | AB#97 | The CodeQL check in stage 4 does not run |
-| Codex script built, not used yet; Gemini not built | AB#96 | No real Codex review has run; stage 2 is "not run" until the owner [starts one](#starting-a-codex-review), with the ChatGPT settings in AB#98 off (done 2026-12-22); the stage 4 Gemini opinion is unavailable until AB#104 is done and its script is built and merged |
+| Gemini script not built | AB#96 | The stage 4 Gemini opinion is unavailable until AB#104 is done and its script is built and merged |
 | Google settings for Gemini are not confirmed: Gemini Apps Activity off; Enable Telemetry and Use AI Credits off in Antigravity | AB#104 | No Gemini opinion runs before they are confirmed |
 | The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |
+| No full run through all the stages yet | AB#100 | It is not yet shown how the stages work together, or how useful Codex is on a larger change |
