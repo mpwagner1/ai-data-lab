@@ -196,9 +196,15 @@ def pull_request(source: Source, number: int) -> PullRequest:
     return PullRequest(number, head, base)
 
 
+def fold(name: str) -> str:
+    """The form of a name to compare with the excluded names, ignoring case as a Mac disk does."""
+    # Not lower(): it keeps U+017F (long s), which a case-insensitive disk opens as "s".
+    return name.casefold()
+
+
 def is_excluded(path: str) -> bool:
     """Whether a tracked path must never reach the outside model as a file."""
-    parts = path.lower().split("/")
+    parts = fold(path).split("/")
     name = parts[-1]
     if name == ".env" or name.startswith(".env.") or name.endswith(".env"):
         return True
@@ -212,7 +218,7 @@ def safe_path(raw: bytes) -> str:
     except UnicodeDecodeError:
         raise NotRun("a file name is not UTF-8") from None
     parts = path.split("/")
-    if any(part in {"", ".", ".."} or part.lower() == ".git" for part in parts):
+    if any(part in {"", ".", ".."} or fold(part) == ".git" for part in parts):
         raise NotRun("a file name could leave the folder")
     if not path.isprintable():
         raise NotRun("a file name has control characters")
@@ -295,7 +301,7 @@ def check_no_nesting(changed: set[str], kept: set[str]) -> None:
 
 def is_excluded_change(path: str) -> bool:
     """Like is_excluded, but changes to instruction folders are reviewed, as data."""
-    parts = [part for part in path.split("/") if part.lower() not in HIDDEN_FOLDERS]
+    parts = [part for part in path.split("/") if fold(part) not in HIDDEN_FOLDERS]
     return is_excluded("/".join(parts) or "_")
 
 

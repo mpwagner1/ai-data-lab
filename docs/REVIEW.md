@@ -38,8 +38,8 @@ A second opinion from a model made by another company, on routed PRs only.
 - It runs Codex through the project's own [script](../scripts/outside_review.py) with the
   project's own [prompt](../scripts/prompts/outside_review.md), never the Codex plugin. See
   [Starting a Codex review](#starting-a-codex-review). Stage 2 stays "not run" unless the ChatGPT
-  settings in AB#98 are off (done 2026-12-22) and the open [keychain check](#not-in-place-yet) is
-  settled. It does not wait for the Gemini script.
+  settings in AB#98 are in place (model training off, automatic reload off; done 2026-12-22) and
+  the open [keychain check](#not-in-place-yet) is settled. It does not wait for the Gemini script.
 - At most 3 Codex reviews a day.
 - It always comes after red-hood and never replaces it.
 - Findings are saved outside the repo.
@@ -135,7 +135,8 @@ On routed PRs, an optional Gemini opinion on the diff only, started only by the 
 the PR is marked ready. It comes first because a fix made later would make the reviews stale. Its
 findings go on the private story and get one reproduce-first round. A Gemini finding that leads to
 a fix gets the same re-review as any other fix. The Gemini opinion is unavailable until AB#104
-(Google settings) is done and its script is built (AB#96).
+(Google settings) is done and its script is built and merged
+(AB#96).
 
 Then the PR is marked ready and the story is set to Resolved. Only the owner approves and merges.
 
@@ -162,9 +163,12 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
   checkout. The Codex script does this. Gemini gets the diff only; that part is not built
   (AB#96).
 - An outside model never gets private story text, details of unfixed findings, `.env` files,
-  `data/` or `lake/` content, secrets or personal data. The script must enforce this too.
-  The script enforces it for what it sends and for the commands Codex runs; it cannot confine the
-  Codex program itself (see the [limits above](#starting-a-codex-review)).
+  `data/` or `lake/` content, secrets or personal data. The script must enforce this where it
+  can; whoever starts the review is responsible for what it does not check.
+  The script leaves out `.env`, `data/` and `lake/` files, refuses known secret patterns and
+  sandboxes the commands Codex runs. It does not check for private story text, unfixed finding
+  details or personal data, and it cannot confine the Codex program itself (see the
+  [limits above](#starting-a-codex-review)).
 - A tool that is unavailable, cut off, times out, returns nothing or hits a usage limit is
   reported as "not run", never as passed. It is never retried on paid credits.
 
@@ -213,7 +217,7 @@ the listed findings and what the fix touched.
 | Missing | Tracked in | What it means today |
 | --- | --- | --- |
 | CodeQL is not enabled | AB#97 | The CodeQL check in stage 4 does not run |
-| Codex script built, not used yet; Gemini not built | AB#96 | Stage 2 is "not run" unless the ChatGPT settings in AB#98 are off (done 2026-12-22) and the keychain check below is settled; the stage 4 Gemini opinion is unavailable until AB#104 is done and its script is built |
+| Codex script built, not used yet; Gemini not built | AB#96 | Stage 2 is "not run" unless the ChatGPT settings in AB#98 are off (done 2026-12-22) and the keychain check below is settled; the stage 4 Gemini opinion is unavailable until AB#104 is done and its script is built and merged |
 | Whether a sandboxed command can read the macOS keychain is not verified | AB#96 | No real Codex run happens before it is |
 | Google settings for Gemini are not confirmed: Gemini Apps Activity off; Enable Telemetry and Use AI Credits off in Antigravity | AB#104 | No Gemini opinion runs before they are confirmed |
 | The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |

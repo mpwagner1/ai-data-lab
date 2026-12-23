@@ -14,9 +14,12 @@ from outside_review_source import (
     NotRun,
     PullRequest,
     Source,
+    is_excluded,
     pr_diff,
     safe_path,
     secret_names,
+    tree_entries,
+    write_copy,
 )
 
 Make = Callable[..., Settings]
@@ -467,8 +470,8 @@ def test_each_run_has_a_new_marker(make_settings: Make, codex: Any) -> None:
 NFC, NFD = "caf\u00e9", "cafe\u0301"
 
 
-def diff_of_exact_paths(repo: Any, files: dict[str, str]) -> str:
-    """The diff for paths added to main byte for byte; a Mac disk cannot hold both spellings."""
+def commit_exact_paths(repo: Any, files: dict[str, str]) -> tuple[Source, str]:
+    """Add paths to main byte for byte, whatever names the disk can hold."""
     repo.git("config", "core.precomposeunicode", "true")
     entries = ""
     for path, text in files.items():
@@ -479,6 +482,12 @@ def diff_of_exact_paths(repo: Any, files: dict[str, str]) -> str:
     repo.git("read-tree", repo.main)
     head = repo.git("commit-tree", tree, "-p", repo.main, "-m", "exact")
     source = Source(repo.root, {"PATH": os.environ["PATH"], "HOME": str(repo.root)}, repo.run)
+    return source, head
+
+
+def diff_of_exact_paths(repo: Any, files: dict[str, str]) -> str:
+    """The diff for paths added to main byte for byte; a Mac disk cannot hold both spellings."""
+    source, head = commit_exact_paths(repo, files)
     return pr_diff(source, PullRequest(7, head, repo.main)).text
 
 
@@ -491,6 +500,49 @@ def test_a_decomposed_file_name_brings_in_no_excluded_file(repo: Any) -> None:
     text = diff_of_exact_paths(repo, {NFD: "KEPT-CHANGE\n", f"{NFC}/.env": "EXCLUDED-ROW\n"})
     assert "KEPT-CHANGE" in text
     assert "EXCLUDED-ROW" not in text
+
+
+# U+017F (long s) folds to "s": a case-insensitive disk opens this folder as .agents.
+LOOK_ALIKE = ".agent\u017f"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [f"{LOOK_ALIKE}/skills/x/SKILL.md", "sub/.AGENT\u017f/x.md", LOOK_ALIKE],
+)
+def test_a_look_alike_of_an_instruction_folder_is_excluded(path: str) -> None:
+    assert is_excluded(path)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/app.py",
+        "agent\u017f/x.md",
+        ".agent\u017fx/x.md",
+        "lake\u017f/x.md",
+        "database/x.py",
+        "docs/stra\u00dfe.md",
+    ],
+)
+def test_ordinary_names_are_not_excluded(path: str) -> None:
+    assert not is_excluded(path)
+
+
+def test_a_look_alike_of_an_instruction_folder_is_not_copied(repo: Any, tmp_path: Path) -> None:
+    files = {f"{LOOK_ALIKE}/skills/x/SKILL.md": "made-up\n", "kept.py": "KEPT = 1\n"}
+    source, head = commit_exact_paths(repo, files)
+    entries = tree_entries(source, head)
+    assert sorted(entry.path for entry in entries) == sorted([*PINNED_FILES, "app.py", "kept.py"])
+    write_copy(source, entries, tmp_path / "copy")
+    copied = sorted(path.name for path in (tmp_path / "copy").iterdir())
+    assert copied == ["app.py", "kept.py", "scripts"]
+
+
+@pytest.mark.parametrize("folder", [".agents", LOOK_ALIKE], ids=["real", "look-alike"])
+def test_changes_to_an_instruction_folder_stay_in_the_diff(repo: Any, folder: str) -> None:
+    text = diff_of_exact_paths(repo, {f"{folder}/skills/x/SKILL.md": "A-SKILL-CHANGE\n"})
+    assert "A-SKILL-CHANGE" in text
 
 
 def test_git_is_told_not_to_rewrite_names(make_settings: Make, repo: Any) -> None:

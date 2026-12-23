@@ -99,7 +99,7 @@ The four stages, who starts each and what is not in place yet: [`docs/REVIEW.md`
 - An unavailable, cut-off, timed-out, empty or limit-hit tool is "not run", never passed and never retried on paid credits.
 - `alfred` lists every "not run", stage 2 included, in the ready report; the owner decides whether to merge without it.
 - CodeQL "not run" does not block until CodeQL is enabled (AB#97); after that it blocks.
-- No Codex review runs unless the ChatGPT settings in AB#98 are off and the keychain check in `docs/REVIEW.md` is settled. No Gemini opinion runs before AB#104 (Google settings) is done and its script is built (AB#96).
+- No Codex review runs unless the ChatGPT settings in AB#98 are off and the keychain check in `docs/REVIEW.md` is settled. No Gemini opinion runs before AB#104 (Google settings) is done and its script is built and merged (AB#96).
 - A test for an unfixed security finding is never pushed without its fix; test and fix go together only for Medium or Low security findings.
 - Critical or High security finding, open PRs included: commit and push neither test nor fix to any branch; set Needs Michael.
 - Ordinary bugs (not security findings), of any severity, are fixed in the PR in the normal way.
