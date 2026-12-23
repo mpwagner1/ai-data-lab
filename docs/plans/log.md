@@ -468,3 +468,13 @@
 | 2026-12-23 | #242 | drake | Sonnet | Two more cases dispatched, before the build. |
 | 2026-12-23 | #242 | drake | Sonnet | Both cases reproduced; 9 failing tests in total, local only. |
 | 2026-12-23 | #242 | grayson | Sonnet | Build dispatched: fix and tests in one draft PR. |
+| 2026-12-23 | #242 | grayson | Sonnet | Draft PR 243 opened (3f54720); full suite 1602 passed, 1 failed (skip not in the risk register, entry added, that file passes since); CI and CodeQL green. |
+| 2026-12-23 | #242 | damian | Sonnet | First review of PR 243 at 3f54720 dispatched. |
+| 2026-12-23 | #242 | damian | Sonnet | PR 243 at 3f54720: FAIL, Low findings only. |
+| 2026-12-23 | #242 | red-hood | Sonnet | First review of PR 243 at 3f54720 dispatched. |
+| 2026-12-23 | #242 | red-hood | Sonnet | PR 243 at 3f54720: FAIL, Low findings only. |
+| 2026-12-23 | #242 | owner (Codex) | codex-cli 0.172.0 | PR 243 at 3f54720: completed, 3 leads, 2 already known, 1 new. |
+| 2026-12-23 | #242 | drake | Sonnet | Fix round 1: failing tests dispatched, local only. |
+| 2026-12-23 | #242 | owner | - | Rated the two findings that Codex called High as Low; the fix may go into PR 243. |
+| 2026-12-23 | #242 | drake | Sonnet | Fix round 1: 4 failing cases and 1 stricter test, local only. |
+| 2026-12-23 | #242 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |

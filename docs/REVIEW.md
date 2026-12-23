@@ -99,10 +99,12 @@ The findings, a short run record, Codex's event log and its error output are sav
 not content. A run is never retried by the script.
 
 Each run's files share a name that no other run has. Just before Codex is called, the record is
-written there with the result "sent" and flushed to disk. The findings and logs are saved after the
-call, and the final record replaces "sent" last. "completed" is written only after the other files
-were saved, and only the "sent" record is flushed to disk. A record that still says "sent" belongs
-to a run that is still going, or whose result was never recorded.
+written there with the result "sent" and flushed to disk. The two folders are checked again around
+that write: if one then leads into the checkout, `results` is a link, or `results` was replaced
+while the record was written, the run is "not run" and nothing is sent. The findings and logs are
+saved after the call, and the final record replaces "sent" last. "completed" is written only after
+the other files were saved, and only the "sent" record is flushed to disk. A record that still says
+"sent" belongs to a run that is still going, or whose result was never recorded.
 
 If Codex answered but the answer could not be checked or its result could not be saved, the script
 says that Codex was called and prints where the answer is: a temporary folder, from which it then

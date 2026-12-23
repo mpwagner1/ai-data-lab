@@ -24,6 +24,7 @@ PINNED_FILES = (
     "scripts/outside_review.py",
     "scripts/outside_review_source.py",
     "scripts/outside_review_codex.py",
+    "scripts/outside_review_store.py",
     "scripts/prompts/outside_review.md",
 )
 PROMPT_FILE = PINNED_FILES[-1]
