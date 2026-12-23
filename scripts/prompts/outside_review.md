@@ -16,6 +16,10 @@ input, checks that pass when they should stop, files read or written outside the
 secrets or row data reaching logs, and tests that would still pass if the check they cover were
 removed.
 
+Also look for races (two runs or processes interfering with each other, such as two loads writing the
+same file) and for files the change should have updated but did not. For a missed file, name the
+file that should have changed and the line that shows why.
+
 For each finding give:
 
 - severity (Critical, High, Medium or Low);
