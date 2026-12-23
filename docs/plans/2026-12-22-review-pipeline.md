@@ -3,9 +3,11 @@
 Date: 2026-12-22
 Status: Approved by the owner on 2026-12-22. Done: tasks 1 (#220) and 2 (#221), and the Codex half of
 task 4 (#225). Task 5b was split: the ChatGPT settings (AB#98) are done, the Google settings (AB#104)
-are open and only Gemini waits for them. The keychain check passed and the owner accepted it; the
-guide update (#227) comes before the first real Codex run. `docs/REVIEW.md` is the current
-description of the process; where this plan differs, it wins.
+are open and only Gemini waits for them. The keychain check passed, the owner accepted it, and the
+guide records it (#228). No real Codex review has run yet.
+
+**This plan is a record, not the rules.** `CLAUDE.md` and `docs/REVIEW.md` hold the current rules.
+Where this plan differs from either of them, they win.
 
 ## Goal
 
@@ -23,10 +25,11 @@ AB#62). The experiments in that plan stay deferred.
 | --- | --- | --- | --- |
 | 1. First pass | All, as drafts | `grayson` builds, `drake` tests, `damian` and `red-hood` review | Both reviewers have reported |
 | 2. Adversarial review | Routed PRs only | The owner starts our own script, which runs Codex with our own prompt; at most 3 Codex reviews a day | Codex findings are saved outside the repo |
-| 3. Fixes | PRs with findings | `drake` reproduces, `grayson` fixes, `damian` re-reviews | Nothing reproduced is open, or two rounds are used up (then Needs Michael, with both sides' reasoning) |
-| 4. Final gate | All | `alfred` checks; optional Gemini opinion on routed PRs | CI green, CodeQL green, review HEAD equals PR head; PR marked ready, story Resolved |
+| 3. Fixes | PRs with findings | `drake` reproduces, `grayson` fixes, `damian` and `red-hood` review again | Nothing reproduced is open, or two rounds are used up (then Needs Michael, with both sides' reasoning) |
+| 4. Final gate | All | `alfred` checks; optional Gemini opinion on routed PRs | CI green, CodeQL green (once enabled, AB#97), both reports pass and name the PR head, no reproduced finding open; PR marked ready, story Resolved |
 
-**Routed PRs** touch untrusted input, credentials, CI, permissions, publishing or dependencies.
+**Routed PRs** touch untrusted input, credentials, CI, permissions, publishing, dependencies or agent
+instructions (`CLAUDE.md`, `AGENTS.md`, `.claude/`). If unsure, the PR is routed.
 
 Outside models review our own code only. They never probe or attack an external system.
 
@@ -65,9 +68,9 @@ One branch and one small PR per task. A GitHub issue is opened when a task start
 | 1 | AB#93 | `docs/REVIEW.md`, and one line per rule in `CLAUDE.md` | `oracle` writes the doc, `grayson` edits `CLAUDE.md` and opens the PR (Sonnet) | Plan approval |
 | 2 | AB#94 | CI job that audits every lock and requirements file | `lucius` (Sonnet) | Plan approval |
 | 3 | AB#95 | Court policy, then agent updates (two PRs, in a court-of-owls session) | `grayson` (Sonnet) | 1, AB#25, AB#33 |
-| 4 | AB#96 | Our own review prompt and script for Codex and Gemini (two PRs: Codex, then Gemini) | `grayson` (Sonnet) | 1, 5b; AB#61 for the Gemini PR |
+| 4 | AB#96 | Our own review prompt and script for Codex and Gemini (two PRs: Codex, then Gemini) | `grayson` (Sonnet) | 1, 5b (ChatGPT part, AB#98); for the Gemini PR also AB#61 and AB#104 |
 | 5a | AB#97 | Turn on CodeQL and require it | Owner | - |
-| 5b | AB#98 | Turn off training and extra charges on the outside services | Owner | - |
+| 5b | AB#98 (ChatGPT), AB#104 (Google) | Turn off training and extra charges on the outside services | Owner | - |
 | 5c | AB#99 | Decide later: Copilot Pro | Owner | 6 |
 | 6 | AB#100 | First real run through all four stages | `alfred` (Opus) coordinates; each stage's agents (Sonnet) | 1 to 4, 5a, 5b, a chosen change |
 
@@ -122,6 +125,8 @@ Both models:
 - A review counts only if it ends with a recognized verdict line and names the reviewed commit.
 - Stops if the diff looks like it holds a secret.
 - Treats empty output, a refused action or a timeout as "not run", even when the tool exits 0.
+  Known limit, accepted by the owner: Codex often leaves no trace of a refused action, so the script
+  cannot always tell.
 - Saves the findings outside the repo, then deletes only the folder it created, also after a failure.
 - Uses the subscription sign-in. Never uses or sets an API key.
 
@@ -139,7 +144,7 @@ Gemini: gets the diff only.
 - ChatGPT: model training is off in data controls.
 - Google: Gemini Apps Activity is off, and "Enable Telemetry" is off in Antigravity.
 - Extra charges: automatic reload is off in ChatGPT, and "Use AI Credits" is off in Antigravity.
-- All five are confirmed on the story.
+- Each setting is confirmed on its story: ChatGPT on AB#98 (done), Google on AB#104 (open).
 
 **5c. Copilot Pro (owner, later)**
 - Decided after the first real run. If yes: routed PRs only, with monthly credit tracking.
@@ -194,15 +199,16 @@ and `ChiefGyk3D/department-of-internal-arguments` (read 2026-12-22). No code is 
 
 - **Gemini runs before the PR is marked ready.** A Gemini finding can lead to a new commit, which
   would make the finished reviews stale. The gate is checked last.
-- **On routed PRs, `red-hood` also re-checks the final commit.** Otherwise its report would name an
-  older commit than the PR head and the gate could never pass.
+- **On every PR, `damian` and `red-hood` both report on the final commit.** Otherwise a report would
+  name an older commit than the PR head and the gate could never pass.
 - **Our own prompt instead of the Codex plugin (owner's decision, 2026-12-22).** It removes a third
   party's prompt and scripts from the review. It does not stop prompt injection from the code under
   review; confinement, the data-only rule and reproduce-first do that work. The owner decides
   whether to uninstall the plugin; while it is installed, its session hooks still run.
 - **A reproducing test is not pushed before its fix.** This repo is public, so a failing test on its
-  own would publish an open weakness. Test and fix are pushed together. Critical and High findings
-  still get no fix PR.
+  own would publish an open weakness. For Medium and Low security findings, test and fix are pushed
+  together. For a Critical or High security finding, neither is committed or pushed to any branch,
+  open PRs included, and the story goes to Needs Michael.
 
 ## Risks
 
