@@ -94,9 +94,9 @@ to a run that is still going, or whose result was never recorded.
 
 If Codex answered but the answer could not be checked or its result could not be saved, the script
 says that Codex was called and prints where the answer is: a temporary folder, from which it then
-removes everything else. That folder can be cleared, so move the answer elsewhere. If the run failed
-after the call, the "not run" line also says that Codex was called and names the record. A work
-folder that could not be removed or emptied is printed too.
+removes everything else as far as it can. That folder can be cleared, so move the answer elsewhere.
+If the run failed after the call, the "not run" line also says that Codex was called and names the
+record. A work folder that could not be removed is printed too.
 
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts
