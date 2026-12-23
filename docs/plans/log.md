@@ -429,3 +429,18 @@
 | 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at b244b83: the three Codex findings are fixed; 1 new Low each, wording only. |
 | 2026-12-23 | #236 | owner | - | Allowed the exact wording changes for these two Lows on PR 237. |
 | 2026-12-23 | AB#129 | owner | - | Approved the plan to remove the daily limit on Codex reviews; it starts after PR 237 is merged. |
+| 2026-12-23 | #236 | grayson | Sonnet | The approved sentence is in PR 237 (d19c4b4); Alfred replaced the PR description with a shorter one, approved by the owner. |
+| 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at d19c4b4: both PASS, files and description. Marked ready. |
+| 2026-12-23 | #236 | owner | - | PR 237 merged; AB#100 closed. |
+| 2026-12-23 | #238 | drake | Sonnet | AB#129: failing tests for the removal of the daily Codex limit dispatched. |
+| 2026-12-23 | #238 | drake | Sonnet | Tests written, not committed: 6 fail on today's script as intended, the rest are guards; each part of the change proven in a throwaway copy. |
+| 2026-12-23 | #238 | grayson | Sonnet | Build dispatched: remove the limit, keep a check that the result can be saved. |
+| 2026-12-23 | #238 | grayson | Sonnet | Draft PR 239 opened (2e47761); 1523 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #238 | damian | Sonnet | PR 239 at 2e47761: FAIL, 2 Low to fix here, 2 Low older. |
+| 2026-12-23 | #238 | red-hood | Sonnet | PR 239 at 2e47761: 2 Low caused by the PR, 4 Low older, 1 SPECULATIVE. Two older ones, confirmed by both reviewers, have their own stories. |
+| 2026-12-23 | #238 | owner (Codex) | codex-cli 0.172.0 | PR 239 at 2e47761: completed, 4 leads, 3 known and 1 new. The owner rated the one marked High as Low, and kept older problems in their own PRs. |
+| 2026-12-23 | #238 | drake | Sonnet | Fix round 1: failing tests dispatched. |
+| 2026-12-23 | #238 | drake | Sonnet | Fix round 1: all 6 findings reproduced, 23 failing tests. |
+| 2026-12-23 | #238 | grayson | Sonnet | Fix round 1 pushed (2335c29); 1555 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #238 | damian, red-hood | Sonnet | PR 239 at 2335c29: both PASS; several reproduced side effects filed as notes. |
+| 2026-12-23 | #238 | drake | Sonnet | Fix round 2 (last), for those notes: failing tests dispatched. |

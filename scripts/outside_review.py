@@ -60,6 +60,7 @@ else:
     KEPT = {}
 
 from outside_review_codex import (
+    ANSWER_FILE,
     MAX_EVENT_BYTES,
     check_no_api_credential,
     check_no_global_instructions,
@@ -87,8 +88,10 @@ from outside_review_source import (
 
 PR_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
 PLACEHOLDER = re.compile(r"\{\{(HEAD|BASE|MARKER|OMITTED|DIFF)\}\}")
-DAILY_LIMIT = 3
 REVIEW_TIMEOUT = 900
+# The files one run can leave in the results folder, all under one name.
+RUN_ENDINGS = (".json", ".md", ".events.jsonl", ".stderr.txt")
+NAME_ATTEMPTS = 5
 
 
 @dataclass(frozen=True)
@@ -165,23 +168,9 @@ def private_folder(path: Path) -> Path:
     return path
 
 
-def _take(slot: Path) -> bool:
-    try:
-        os.close(os.open(slot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-    except FileExistsError:
-        return False
-    return True
-
-
-def claim_run(state: Path, day: str) -> None:
-    """Take one of today's slots. Creating a file that must not exist is safe for two at once."""
-    try:
-        runs = private_folder(state / "runs")
-        if any(_take(runs / f"{day}.{slot}") for slot in range(1, DAILY_LIMIT + 1)):
-            return
-    except OSError:
-        raise NotRun("the run counter cannot be read or written") from None
-    raise NotRun(f"daily limit of {DAILY_LIMIT} runs reached")
+def results_folder(state: Path) -> Path:
+    """Where the results of a run are saved."""
+    return private_folder(state / "results")
 
 
 def write_private(path: Path, data: bytes) -> None:
@@ -203,20 +192,155 @@ def keep_log(source: Path, target: Path) -> None:
     write_private(target, data)
 
 
-def save(settings: Settings, pr: PullRequest, outcome: dict, answer: str | None, out: Path) -> Path:
-    """Save the run record and logs, and the findings when the run counts."""
-    folder = private_folder(settings.state / "results")
+@dataclass(frozen=True)
+class RunRecord:
+    """The one name of a run's files, and what every version of its record says."""
+
+    folder: Path
+    name: str
+    facts: Mapping[str, object]
+
+    def file(self, ending: str) -> Path:
+        return self.folder / f"{self.name}{ending}"
+
+
+def encode_record(facts: Mapping[str, object], outcome: Mapping[str, object]) -> bytes:
+    """The run record as it is written."""
+    return (json.dumps({**facts, **outcome}, indent=2) + "\n").encode("utf-8")
+
+
+def create_record(path: Path, data: bytes) -> None:
+    """Create a new owner-only file and have it on disk before returning, or leave none."""
+    # O_EXCL: a file that another run made is never opened, so never removed below.
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        with suppress(OSError):
+            path.unlink()
+        raise
+
+
+def reserve_record(settings: Settings, pr: PullRequest) -> RunRecord:
+    """Record as "sent", under a name no other run has, a call that is about to be made."""
     moment = settings.now()
-    name = f"pr{pr.number}-{pr.head[:12]}-{moment:%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
-    record = {"pr": pr.number, "head": pr.head, "time": moment.isoformat(), **outcome}
-    saved = folder / f"{name}.json"
+    facts = {"pr": pr.number, "head": pr.head, "time": moment.isoformat()}
+    stem = f"pr{pr.number}-{pr.head[:12]}-{moment:%Y%m%dT%H%M%S}"
+    try:
+        folder = results_folder(settings.state)
+        for _ in range(NAME_ATTEMPTS):
+            run = RunRecord(folder, f"{stem}-{secrets.token_hex(3)}", facts)
+            if any(os.path.lexists(run.file(ending)) for ending in RUN_ENDINGS):
+                continue
+            with suppress(FileExistsError):
+                create_record(run.file(".json"), encode_record(facts, {"result": "sent"}))
+                return run
+    except OSError:
+        raise NotRun("the run record cannot be stored in the results folder") from None
+    raise NotRun("no unused name for the run record")
+
+
+def save(run: RunRecord, outcome: Mapping[str, object], answer: str | None, out: Path) -> Path:
+    """Save the findings if there are any, then the logs, then the record that says so."""
+    saved = run.file(".json")
     if answer is not None:
-        saved = folder / f"{name}.md"
+        saved = run.file(".md")
         write_private(saved, answer.encode("utf-8"))
-    for log in ("events.jsonl", "stderr.txt"):
-        keep_log(out / log, folder / f"{name}.{log}")
-    write_private(folder / f"{name}.json", (json.dumps(record, indent=2) + "\n").encode("utf-8"))
+    for ending in (".events.jsonl", ".stderr.txt"):
+        keep_log(out / ending.removeprefix("."), run.file(ending))
+    write_private(run.file(".json"), encode_record(run.facts, outcome))
     return saved
+
+
+class Stop(Exception):
+    """A run that called codex and did not end well. It has been reported; cleanup is left."""
+
+    def __init__(self, code: int, keep: Path | None = None) -> None:
+        super().__init__()
+        self.code = code
+        self.keep = keep
+
+
+def say(line: str) -> None:
+    """Print a line. A terminal that has gone away must not stop what comes after."""
+    with suppress(OSError):
+        print(line, flush=True)
+
+
+def describe(error: BaseException) -> str:
+    """The reason to show. The message of an unexpected error could carry content."""
+    if isinstance(error, NotRun):
+        return str(error)
+    if isinstance(error, KeyboardInterrupt):
+        return "interrupted"
+    return f"unexpected {type(error).__name__}"
+
+
+def exit_code(error: BaseException) -> int:
+    return 130 if isinstance(error, KeyboardInterrupt) else 1
+
+
+def record_result(run: RunRecord) -> str:
+    """The result that the record on disk gives. Never raises: the caller has yet to report."""
+    try:
+        return json.loads(run.file(".json").read_bytes())["result"]
+    except BaseException:
+        return "unknown"
+
+
+def failed_call(run: RunRecord, error: BaseException, out: Path) -> Stop:
+    """Record and report a call that gave no accepted answer."""
+    reason = str(error) if isinstance(error, NotRun) else type(error).__name__
+    code = exit_code(error)
+    try:
+        save(run, {"result": "not_run", "reason": reason}, None, out)
+    except KeyboardInterrupt:
+        code = 130
+    except Exception:
+        pass  # The line below says what the record reads.
+    notes = {"not_run": "see the record", "sent": 'the record still reads "sent"'}
+    note = notes.get(record_result(run), 'the record may still read "sent"')
+    say(f"not run: {describe(error)}; codex was called; {note}: record={run.file('.json')}")
+    return Stop(code)
+
+
+def after_answer(run: RunRecord, error: BaseException, answer: Path, verdict: str | None) -> Stop:
+    """Report what became of an answer when something went wrong after codex gave it."""
+    code = exit_code(error)
+    if verdict is not None and record_result(run) == "completed":
+        say(f"result=completed verdict={verdict} findings={run.file('.md')}")
+        return Stop(code)
+    problem = "the answer was not checked" if verdict is None else "its result could not be saved"
+    say(
+        f"codex was called, but {problem}; a temporary folder can be cleared, "
+        f"so move the answer: answer={answer}"
+    )
+    return Stop(code, answer)
+
+
+def has_content(path: Path) -> bool:
+    try:
+        return path.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def keep_only(work: Path, answer: Path) -> None:
+    """Remove everything in the work folder but the answer file, which is left owner-only."""
+    with suppress(OSError):
+        answer.chmod(0o600)
+    for folder in (work, answer.parent):
+        for entry in folder.iterdir():
+            if entry in (answer, answer.parent):
+                continue
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry, ignore_errors=True)
+                continue
+            with suppress(OSError):
+                entry.unlink()
 
 
 def build_prompt(template: str, pr: PullRequest, diff: Diff, marker: str) -> str:
@@ -232,7 +356,7 @@ def build_prompt(template: str, pr: PullRequest, diff: Diff, marker: str) -> str
     return PLACEHOLDER.sub(lambda match: values[match.group(1)], template)
 
 
-def counted_review(
+def recorded_review(
     settings: Settings,
     codex: str,
     pr: PullRequest,
@@ -240,23 +364,27 @@ def counted_review(
     prompt: str,
     marker: str,
 ) -> None:
-    """Count the run, call Codex once, and record the result either way."""
+    """Call Codex once and record the result either way."""
     env = codex_environment(settings.environ)
-    claim_run(settings.state, f"{settings.now():%Y-%m-%d}")
+    run = reserve_record(settings, pr)
+    answer_file = work / "out" / ANSWER_FILE
+    answer: str | None = None
+    verdict: str | None = None
     try:
         answer = review(codex, work / "copy", work / "out", env, prompt, settings.timeout)
         verdict = judge_answer(answer, pr.head, marker)
-    except (NotRun, KeyboardInterrupt, OSError) as error:
-        reason = str(error) if isinstance(error, NotRun) else type(error).__name__
-        record = save(settings, pr, {"result": "not_run", "reason": reason}, None, work / "out")
-        print(f"record={record}", flush=True)
-        raise
-    saved = save(settings, pr, {"result": "completed", "verdict": verdict}, answer, work / "out")
-    print(f"result=completed verdict={verdict} findings={saved}", flush=True)
+        saved = save(run, {"result": "completed", "verdict": verdict}, answer, work / "out")
+        say(f"result=completed verdict={verdict} findings={saved}")
+    except BaseException as error:
+        # An interrupt can come after codex wrote its answer and before review() returned it.
+        cut_off = isinstance(error, KeyboardInterrupt) and has_content(answer_file)
+        if isinstance(error, NotRun) or (answer is None and not cut_off):
+            raise failed_call(run, error, work / "out") from None
+        raise after_answer(run, error, answer_file, verdict) from None
 
 
 def review_in(settings: Settings, source: Source, number: int, work: Path) -> None:
-    """Check everything that needs the temporary folder, then make the counted call."""
+    """Check everything that needs the temporary folder, then call Codex."""
     template = pinned_prompt(source, settings.loaded)
     pr = pull_request(source, number)
     diff = pr_diff(source, pr)
@@ -274,11 +402,35 @@ def review_in(settings: Settings, source: Source, number: int, work: Path) -> No
     prove_sandbox(settings.codex, work / "copy", proof_env, settings.outside)
     marker = secrets.token_hex(16)
     prompt = build_prompt(template, pr, diff, marker)
-    counted_review(settings, settings.codex, pr, work, prompt, marker)
+    recorded_review(settings, settings.codex, pr, work, prompt, marker)
 
 
-def start(argv: list[str], settings: Settings) -> None:
-    """Every check in order, then one review in a temporary folder that is removed."""
+def report(error: BaseException) -> int:
+    """Print why a run that did not call codex did not happen."""
+    say(f"not run: {describe(error)}")
+    return exit_code(error)
+
+
+def clean_up(work: Path, keep: Path | None, code: int) -> int:
+    """Remove the work folder, all but an answer to keep. Return the run's exit code."""
+    try:
+        # Only the folder that start() made.
+        if keep is None:
+            shutil.rmtree(work)
+        else:
+            keep_only(work, keep)
+    except (Exception, KeyboardInterrupt) as error:
+        undone = "removed" if keep is None else "emptied"
+        say(f"the work folder could not be {undone}: {work}")
+        return 130 if isinstance(error, KeyboardInterrupt) else code
+    return code
+
+
+def start(argv: list[str], settings: Settings) -> int:
+    """Every check in order, then one review in a temporary folder that is removed.
+
+    The folder stays, with only the answer in it, when an answer could not be checked or saved.
+    """
     number = parse_number(argv)
     confirm_owner(number, settings)
     check_no_api_credential(settings.environ)
@@ -289,28 +441,26 @@ def start(argv: list[str], settings: Settings) -> None:
     check_origin(source)
     # Resolved, because the sandbox rules name real paths.
     work = Path(tempfile.mkdtemp(prefix="outside-review-")).resolve()
+    keep: Path | None = None
+    code = 0
     try:
         review_in(settings, source, number, work)
+    except Stop as stop:
+        code, keep = stop.code, stop.keep
+    except BaseException as error:
+        # Reported before the cleanup, so that a cleanup that fails cannot replace it.
+        code = report(error)
     finally:
-        # Only the folder made just above.
-        shutil.rmtree(work)
+        code = clean_up(work, keep, code)
+    return code
 
 
 def main(argv: list[str], settings: Settings) -> int:
     """Run once, print why if the review did not happen, and return the exit code."""
     try:
-        start(argv, settings)
-    except NotRun as reason:
-        print(f"not run: {reason}", flush=True)
-        return 1
-    except KeyboardInterrupt:
-        print("not run: interrupted", flush=True)
-        return 130
-    except Exception as error:
-        # The message of an unexpected error could carry content, so only its type is shown.
-        print(f"not run: unexpected {type(error).__name__}", flush=True)
-        return 1
-    return 0
+        return start(argv, settings)
+    except BaseException as error:
+        return report(error)
 
 
 def _interrupt(signal_number: int, frame: object) -> None:

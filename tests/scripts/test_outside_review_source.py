@@ -30,11 +30,11 @@ PROMPT = (REPO_ROOT / "scripts" / "prompts" / "outside_review.md").read_text(enc
 def refused(
     make_settings: Make, codex: Any, capsys: pytest.CaptureFixture[str], **changes: Any
 ) -> str:
-    """Run, check that nothing was sent or counted, and return the reason."""
+    """Run, check that nothing was sent or recorded, and return the reason."""
     settings = make_settings(**changes)
     assert main(["7"], settings) == 1
     assert codex.calls("exec") == []
-    assert not (settings.state / "runs").exists()
+    assert list((settings.state / "results").glob("*")) == []
     line = capsys.readouterr().out.strip()
     assert line.startswith("not run: ")
     return line.removeprefix("not run: ")
