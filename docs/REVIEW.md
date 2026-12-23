@@ -203,12 +203,13 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
   about documents, or about something missing, a file and line plus the rule it breaks counts too.
   This does not change what a Codex, Gemini or CodeQL lead needs: a failing test before a fix in
   code.
-- An **older problem** is one that is older than the PR, sits in code the PR does not change
-  (another function in a changed file counts as unchanged), and is not made worse by the PR.
-  `damian` and `red-hood` both confirm this in their reports; until they do, it is not an older
-  problem. Anything the PR caused or made worse is fixed in the PR, in whatever file it is. For a
-  Critical or High security finding, the limits under **Security findings in a public repo** below
-  still apply.
+- An **older problem** is one that is older than the PR, sits in code or text the PR does not
+  change (another function in a changed file, or another passage in a changed document, counts as
+  unchanged), and is not made worse by the PR. `damian` and `red-hood` both confirm this in their
+  reports; until they do, it is not an older problem. Anything the PR caused or made worse is fixed
+  in the PR, in whatever file it is. If the PR's change makes an old passage wrong or
+  contradictory, that is caused by the PR. For a Critical or High security finding, the limits
+  under **Security findings in a public repo** below still apply.
 - Codex, Gemini and CodeQL findings are leads, not verdicts. Before a fix, a lead about code needs
   a failing test, and a lead about a document needs the file and line plus the rule it breaks. If
   you cannot give that, label it `SPECULATIVE` and do not fix it.

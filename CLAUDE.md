@@ -99,7 +99,7 @@ The four stages, who starts each and what is not in place yet: [`docs/REVIEW.md`
 - Outside models review our own code only and never probe an external system.
 - Gemini never runs inside a repository.
 - An unavailable, cut-off, timed-out, empty or limit-hit tool is "not run", never passed and never retried on paid credits.
-- `alfred` lists every "not run", stage 2 included, in the ready report; the owner decides whether to merge without it.
+- `alfred` lists every "not run", stage 2 included, in the ready report; the owner decides whether to merge without it, except for CodeQL, which blocks (next line).
 - CodeQL is enabled: a failure or "not run" blocks. An agent never dismisses a CodeQL alert, and an open alert is described in public by area and severity only.
 - No Codex review runs unless the ChatGPT settings in AB#98 are off and the keychain check in `docs/REVIEW.md` is settled. No Gemini opinion runs before AB#104 (Google settings) is done and its script is built and merged (AB#96).
 - A test for an unfixed security finding is never pushed without its fix; test and fix go together only for Medium or Low security findings.
