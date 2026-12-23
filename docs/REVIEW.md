@@ -79,12 +79,23 @@ changed, extra or untracked file (Python's `__pycache__` folders and ignored `.D
 aside); the script and prompt
 equal the ones on `main`; the PR is open and not from a fork; the size limits are met; no changed
 path is a file on one side and a folder on the other; the diff and copied files hold nothing that
-looks like a secret; Codex is the version above; the sandbox proof passes; and a file can be
-created in the results folder.
+looks like a secret; Codex is the version above; the sandbox proof passes; and the run record can
+be stored in the results folder.
 
 The findings, a short run record, Codex's event log and its error output are saved in
 `~/.local/state/ai-data-lab/outside-review/`, readable by the owner only; the script prints paths,
 not content. A run is never retried by the script.
+
+Each run's files share a name that no other run has. Just before Codex is called, the record is
+written there with the result "sent" and flushed to disk. The logs and findings are saved after the
+call, and the final record replaces "sent" last, so "completed" means that everything else was
+saved. A record that still says "sent" belongs to a run that is still going, or whose result was
+never recorded.
+
+If Codex answered but the result cannot be saved, the script says that Codex was called and prints
+where the answer is: a temporary folder, emptied of everything else, which can be cleared, so move
+the answer elsewhere. If the run itself failed and saving fails too, the script shows why the run
+failed.
 
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts

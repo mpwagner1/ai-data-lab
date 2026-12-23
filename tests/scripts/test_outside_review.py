@@ -6,6 +6,7 @@ import io
 import json
 import os
 import py_compile
+import re
 import shutil
 import stat
 import subprocess
@@ -18,6 +19,7 @@ from typing import Any
 
 import pytest
 
+import outside_review
 from outside_review import Settings, default_settings, main
 from outside_review_source import PINNED_FILES
 
@@ -574,3 +576,474 @@ def test_default_state_is_in_the_home_folder_not_the_repository(
     assert not settings.state.is_relative_to(settings.root)
     assert settings.state.is_relative_to(Path.home())
     assert {Path("/tmp"), Path("/var/tmp"), Path.home()} <= set(settings.outside)
+
+
+ANSWER = "SECRET-FINDING-TEXT\nVERDICT: FINDINGS {head}\n"
+EVERY_FILE: tuple[str, ...] = ()
+
+
+def records(settings: Settings) -> list[dict[str, Any]]:
+    """Every run record on disk; one that cannot be parsed counts as saying nothing."""
+    found = []
+    for path in results(settings, "*.json"):
+        try:
+            found.append(json.loads(path.read_text()))
+        except ValueError:
+            found.append({})
+    return found
+
+
+class _FullHandle:
+    """A file that opened normally and then takes no data."""
+
+    def __init__(self, handle: Any, error: int) -> None:
+        self._handle = handle
+        self._error = error
+
+    def write(self, data: object) -> int:
+        raise OSError(self._error, os.strerror(self._error))
+
+    def __enter__(self) -> "_FullHandle":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self._handle.close()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._handle, name)
+
+
+def break_disk(
+    monkeypatch: pytest.MonkeyPatch,
+    folder: Path,
+    *,
+    only: tuple[str, ...] = EVERY_FILE,
+    stage: str = "write",
+    error: int = errno.ENOSPC,
+) -> None:
+    """Files in `folder` can still be created, but writing them (or flushing them) fails.
+
+    `only` limits this to the files with these endings; a `.partial` suffix is ignored.
+    """
+    real_open, real_os_open = builtins.open, os.open
+    real_write, real_fsync, real_copyfile = os.write, os.fsync, shutil.copyfile
+    broken: set[tuple[int, int]] = set()
+
+    def hit(path: object) -> bool:
+        if not isinstance(path, str | os.PathLike):
+            return False
+        target = Path(os.fsdecode(path))
+        name = target.name.removesuffix(".partial")
+        return target.parent == folder and (not only or name.endswith(only))
+
+    def identity(descriptor: int) -> tuple[int, int]:
+        status = os.fstat(descriptor)
+        return status.st_dev, status.st_ino
+
+    def fail() -> None:
+        raise OSError(error, os.strerror(error))
+
+    def fake_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        handle = real_open(file, mode, *args, **kwargs)
+        writing = bool(set(mode) & set("wax+"))
+        if writing and (hit(file) or (isinstance(file, int) and identity(file) in broken)):
+            broken.add(identity(handle.fileno()))
+            return _FullHandle(handle, error) if stage == "write" else handle
+        return handle
+
+    def fake_os_open(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
+        descriptor = real_os_open(path, flags, *args, **kwargs)
+        if hit(path) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
+            broken.add(identity(descriptor))
+        return descriptor
+
+    def fake_write(descriptor: int, data: Any) -> int:
+        if stage == "write" and identity(descriptor) in broken:
+            fail()
+        return real_write(descriptor, data)
+
+    def fake_fsync(descriptor: Any) -> None:
+        number = descriptor if isinstance(descriptor, int) else descriptor.fileno()
+        if stage == "fsync" and identity(number) in broken:
+            fail()
+        real_fsync(descriptor)
+
+    def fake_copyfile(source: Any, target: Any, *args: Any, **kwargs: Any) -> Any:
+        if hit(target):
+            fail()
+        return real_copyfile(source, target, *args, **kwargs)
+
+    def moving_into(real: Callable[..., None]) -> Callable[..., None]:
+        def fake(source: Any, target: Any, *args: Any, **kwargs: Any) -> None:
+            if stage == "write" and hit(target):
+                fail()
+            real(source, target, *args, **kwargs)
+
+        return fake
+
+    monkeypatch.setattr(builtins, "open", fake_open)
+    monkeypatch.setattr(io, "open", fake_open)
+    monkeypatch.setattr(os, "open", fake_os_open)
+    monkeypatch.setattr(os, "write", fake_write)
+    monkeypatch.setattr(os, "fsync", fake_fsync)
+    monkeypatch.setattr(shutil, "copyfile", fake_copyfile)
+    for name in ("replace", "rename", "link"):
+        monkeypatch.setattr(os, name, moving_into(getattr(os, name)))
+
+
+def after_the_call(monkeypatch: pytest.MonkeyPatch, then: Callable[[], None]) -> None:
+    """Run `then` once codex has been called, whether that call succeeded or not."""
+    real = outside_review.review
+
+    def wrapped(*args: Any, **kwargs: Any) -> str:
+        try:
+            return real(*args, **kwargs)
+        finally:
+            then()
+
+    monkeypatch.setattr(outside_review, "review", wrapped)
+
+
+def break_results_after_the_call(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings, only: tuple[str, ...]
+) -> None:
+    folder = settings.state / "results"
+    after_the_call(monkeypatch, lambda: break_disk(monkeypatch, folder, only=only))
+
+
+def test_a_sent_record_is_on_disk_when_codex_is_called(
+    make_settings: Make, repo: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    instant = datetime(2030, 1, 1, 12, 0).astimezone()
+    settings = make_settings(now=lambda: instant)
+    seen: list[tuple[int, dict[str, Any]]] = []
+    real = outside_review.review
+
+    def looking(*args: Any, **kwargs: Any) -> str:
+        for path in results(settings, "*.json"):
+            seen.append((stat.S_IMODE(path.stat().st_mode), json.loads(path.read_text())))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(outside_review, "review", looking)
+    assert main(["7"], settings) == 0
+    expected = {"pr": 7, "head": repo.head, "time": instant.isoformat(), "result": "sent"}
+    assert seen == [(0o600, expected)]
+
+
+def test_the_sent_record_stays_when_every_later_save_fails(
+    make_settings: Make, codex: Any, repo: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = make_settings()
+    break_results_after_the_call(monkeypatch, settings, EVERY_FILE)
+    main(["7"], settings)
+    assert len(codex.calls("exec")) == 1
+    assert [(made.get("result"), made.get("head")) for made in records(settings)] == [
+        ("sent", repo.head)
+    ]
+
+
+@pytest.mark.parametrize("error", [errno.ENOSPC, errno.EDQUOT], ids=["disk full", "quota"])
+@pytest.mark.parametrize("stage", ["write", "fsync"])
+def test_a_sent_record_that_cannot_be_stored_stops_before_the_call(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+    error: int,
+) -> None:
+    settings = make_settings()
+    break_disk(monkeypatch, settings.state / "results", stage=stage, error=error)
+    assert_refused_before_the_call(settings, codex, capsys)
+    assert [p for p in results(settings, "*") if b'"sent"' in p.read_bytes()] == []
+
+
+def paths_named_in(text: str) -> list[Path]:
+    return [Path(found.rstrip(".,;:)")) for found in re.findall(r"/[^\s'\"]+", text)]
+
+
+@pytest.mark.parametrize(
+    "failing",
+    [(".md",), (".events.jsonl",), (".stderr.txt",), (".json",), EVERY_FILE],
+    ids=["findings", "event log", "error output", "record", "everything"],
+)
+def test_an_answer_that_cannot_be_saved_is_kept_and_reported(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    failing: tuple[str, ...],
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    break_results_after_the_call(monkeypatch, settings, failing)
+
+    assert main(["7"], settings) == 1
+
+    captured = capsys.readouterr()
+    said = captured.out.lower()
+    assert "not run" not in said
+    assert "result=completed" not in said
+    assert "codex" in said
+    assert "called" in said
+    assert "saved" in said
+    assert "SECRET-FINDING-TEXT" not in captured.out + captured.err
+    expected = ANSWER.replace("{head}", repo.head)
+    kept = [p for p in paths_named_in(captured.out) if p.is_file() and p.read_text() == expected]
+    assert kept, f"no named path holds the answer: {captured.out!r}"
+    assert stat.S_IMODE(kept[0].stat().st_mode) == 0o600
+    assert stat.S_IMODE(kept[0].parent.stat().st_mode) == 0o700
+    assert not kept[0].resolve().is_relative_to(repo.root.resolve())
+    assert "completed" not in [made.get("result") for made in records(settings)]
+    left = {path.name for path in work_parent.rglob("*")}
+    assert left.isdisjoint({"copy", "proof_home", "app.py"})
+
+
+@pytest.mark.parametrize(
+    "failing",
+    [(".events.jsonl",), (".stderr.txt",), (".json",), EVERY_FILE],
+    ids=["event log", "error output", "record", "everything"],
+)
+@pytest.mark.parametrize(
+    ("behaviour", "reason"),
+    [
+        ({"code": 1, "stderr": "You hit your usage limit."}, "usage limit"),
+        ({"answer": "All fine."}, "missing or malformed verdict"),
+    ],
+    ids=["usage limit", "bad verdict"],
+)
+def test_the_reason_of_a_failed_run_survives_a_failed_save(
+    make_settings: Make,
+    codex: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: dict[str, Any],
+    reason: str,
+    failing: tuple[str, ...],
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    break_results_after_the_call(monkeypatch, settings, failing)
+    assert main(["7"], settings) == 1
+    assert reason in capsys.readouterr().out
+    saved = [made.get("result") for made in records(settings)]
+    assert saved in (["sent"], ["not_run"])
+    left = {path.name for path in work_parent.rglob("*")}
+    assert left.isdisjoint({"copy", "proof_home", "app.py"})
+
+
+def test_an_interrupted_run_still_exits_130_when_saving_fails(
+    make_settings: Make, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = make_settings()
+
+    def interrupted(*args: object, **kwargs: object) -> str:
+        break_disk(monkeypatch, settings.state / "results")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(outside_review, "review", interrupted)
+    assert main(["7"], settings) == 130
+    assert "interrupt" in capsys.readouterr().out.lower()
+
+
+def test_an_interrupt_while_saving_the_answer_exits_130(
+    make_settings: Make,
+    repo: Any,
+    codex: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+
+    def interrupt() -> None:
+        def stop(source: object, target: object) -> None:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(os, "replace", stop)
+
+    after_the_call(monkeypatch, interrupt)
+    assert main(["7"], make_settings()) == 130
+    out = capsys.readouterr().out
+    assert "not run" not in out
+    assert "could not be saved" in out
+    assert "SECRET-FINDING-TEXT" not in out
+    [kept] = [path for path in paths_named_in(out) if path.is_file()]
+    assert kept.read_text() == ANSWER.replace("{head}", repo.head)
+    assert stat.S_IMODE(kept.stat().st_mode) == 0o600
+    assert [path for path in work_parent.rglob("*") if path.is_file()] == [kept]
+    assert {path.name for path in work_parent.rglob("*")}.isdisjoint({"copy", "proof_home"})
+
+
+def force_suffixes(monkeypatch: pytest.MonkeyPatch, *suffixes: str) -> None:
+    """Hand out these file name suffixes in order; markers and proof names stay random."""
+    real = outside_review.secrets.token_hex
+    waiting = iter(suffixes)
+
+    def fake(size: int | None = None) -> str:
+        return real(size) if size in (8, 16) else next(waiting)
+
+    monkeypatch.setattr(outside_review.secrets, "token_hex", fake)
+
+
+def assert_both_runs_kept(settings: Settings) -> None:
+    for ending in (".json", ".md", ".events.jsonl", ".stderr.txt"):
+        names = [path.name.removesuffix(ending) for path in results(settings, f"*{ending}")]
+        assert [name.rsplit("-", 1)[-1] for name in names] == ["aaaaaa", "bbbbbb"]
+    assert [made["result"] for made in records(settings)] == ["completed", "completed"]
+    texts = [path.read_text() for path in results(settings, "*.md")]
+    errors = [path.read_text().strip() for path in results(settings, "*.stderr.txt")]
+    assert sorted(text.splitlines()[0] for text in texts) == ["FIRST", "SECOND"]
+    assert sorted(errors) == ["FIRST", "SECOND"]
+
+
+def answering(codex: Any, word: str) -> None:
+    codex.behave(answer=f"{word}\nVERDICT: FINDINGS {{head}}\n", stderr=word)
+
+
+def test_a_name_collision_does_not_overwrite_an_earlier_run(
+    make_settings: Make, codex: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    instant = datetime(2030, 1, 1, 12, 0).astimezone()
+    settings = make_settings(now=lambda: instant)
+    force_suffixes(monkeypatch, "aaaaaa", "aaaaaa", "bbbbbb")
+    answering(codex, "FIRST")
+    assert main(["7"], settings) == 0
+    answering(codex, "SECOND")
+    assert main(["7"], settings) == 0
+    assert_both_runs_kept(settings)
+
+
+def test_overlapping_runs_with_the_same_name_keep_their_own_files(
+    make_settings: Make, codex: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    instant = datetime(2030, 1, 1, 12, 0).astimezone()
+    settings = make_settings(now=lambda: instant)
+    force_suffixes(monkeypatch, "aaaaaa", "aaaaaa", "bbbbbb")
+    real = outside_review.review
+    inner: list[int] = []
+
+    def overlapped(*args: Any, **kwargs: Any) -> str:
+        answer = real(*args, **kwargs)
+        monkeypatch.setattr(outside_review, "review", real)
+        # A second run starts and finishes while the first has not saved its answer yet.
+        answering(codex, "SECOND")
+        inner.append(main(["7"], settings))
+        return answer
+
+    monkeypatch.setattr(outside_review, "review", overlapped)
+    answering(codex, "FIRST")
+    assert main(["7"], settings) == 0
+    assert inner == [0]
+    assert_both_runs_kept(settings)
+
+
+def test_a_record_already_under_the_drawn_name_is_left_alone(
+    make_settings: Make, repo: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    instant = datetime(2030, 1, 1, 12, 0).astimezone()
+    settings = make_settings(now=lambda: instant)
+    folder = settings.state / "results"
+    folder.mkdir(parents=True)
+    earlier = folder / f"pr7-{repo.head[:12]}-{instant:%Y%m%dT%H%M%S}-aaaaaa.json"
+    earlier.write_text("EARLIER-RECORD")
+    force_suffixes(monkeypatch, "aaaaaa", "bbbbbb")
+    assert main(["7"], settings) == 0
+    assert earlier.read_text() == "EARLIER-RECORD"
+    [findings] = results(settings, "*.md")
+    assert findings.stem.endswith("-bbbbbb")
+
+
+def earlier_name(settings: Settings, repo: Any, instant: datetime) -> Path:
+    """The path, without its ending, of a run that drew the suffix "aaaaaa" at this instant."""
+    folder = settings.state / "results"
+    folder.mkdir(parents=True)
+    return folder / f"pr7-{repo.head[:12]}-{instant:%Y%m%dT%H%M%S}-aaaaaa"
+
+
+@pytest.mark.parametrize("ending", [".json", ".md", ".events.jsonl", ".stderr.txt"])
+def test_any_file_of_a_name_makes_the_run_draw_another(
+    make_settings: Make, repo: Any, monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    instant = datetime(2030, 1, 1, 12, 0).astimezone()
+    settings = make_settings(now=lambda: instant)
+    stem = earlier_name(settings, repo, instant)
+    earlier = stem.with_name(stem.name + ending)
+    earlier.write_text("EARLIER")
+    force_suffixes(monkeypatch, "aaaaaa", "bbbbbb")
+    assert main(["7"], settings) == 0
+    assert earlier.read_text() == "EARLIER"
+    made = [path.name for path in results(settings, "*-bbbbbb.*")]
+    assert len(made) == 4
+    assert [path.name for path in results(settings, "*-aaaaaa.*")] == [earlier.name]
+
+
+def test_a_record_that_appears_after_the_name_was_checked_is_left_alone(
+    make_settings: Make, repo: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    instant = datetime(2030, 1, 1, 12, 0).astimezone()
+    settings = make_settings(now=lambda: instant)
+    stem = earlier_name(settings, repo, instant)
+    earlier = stem.with_name(stem.name + ".json")
+    earlier.write_text("EARLIER-RECORD")
+    # As if the other run made its record just after this one looked.
+    monkeypatch.setattr(os.path, "lexists", lambda path: False)
+    force_suffixes(monkeypatch, "aaaaaa", "bbbbbb")
+    assert main(["7"], settings) == 0
+    assert earlier.read_text() == "EARLIER-RECORD"
+    [findings] = results(settings, "*.md")
+    assert findings.stem.endswith("-bbbbbb")
+
+
+def test_no_unused_name_stops_before_the_call(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    instant = datetime(2030, 1, 1, 12, 0).astimezone()
+    settings = make_settings(now=lambda: instant)
+    stem = earlier_name(settings, repo, instant)
+    earlier = stem.with_name(stem.name + ".md")
+    earlier.write_text("EARLIER")
+    # One more than the number of tries, all taken, then a free one that must not be reached.
+    force_suffixes(monkeypatch, *["aaaaaa"] * outside_review.NAME_ATTEMPTS, "bbbbbb")
+    assert_refused_before_the_call(settings, codex, capsys)
+    assert [path.name for path in results(settings, "*")] == [earlier.name]
+
+
+def test_an_interrupt_while_storing_the_sent_record_leaves_none(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def interrupted(descriptor: int) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "fsync", interrupted)
+    settings = make_settings()
+    assert main(["7"], settings) == 130
+    assert capsys.readouterr().out == "not run: interrupted\n"
+    assert codex.calls("exec") == []
+    assert results(settings, "*") == []
+
+
+def test_the_logs_are_saved_first_and_the_record_last(
+    make_settings: Make, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = make_settings()
+    saved: list[str] = []
+    real = os.replace
+
+    def noting(source: Any, target: Any) -> None:
+        real(source, target)
+        saved.append(Path(target).name.split(".", 1)[1])
+
+    after_the_call(monkeypatch, lambda: monkeypatch.setattr(os, "replace", noting))
+    assert main(["7"], settings) == 0
+    assert saved == ["events.jsonl", "stderr.txt", "md", "json"]

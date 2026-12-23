@@ -88,6 +88,9 @@ from outside_review_source import (
 PR_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
 PLACEHOLDER = re.compile(r"\{\{(HEAD|BASE|MARKER|OMITTED|DIFF)\}\}")
 REVIEW_TIMEOUT = 900
+# The files one run can leave in the results folder, all under one name.
+RUN_ENDINGS = (".json", ".md", ".events.jsonl", ".stderr.txt")
+NAME_ATTEMPTS = 5
 
 
 @dataclass(frozen=True)
@@ -169,15 +172,6 @@ def results_folder(state: Path) -> Path:
     return private_folder(state / "results")
 
 
-def check_results_folder(state: Path) -> None:
-    """Refuse, before anything is sent, if no file can be created for the result."""
-    try:
-        with tempfile.TemporaryFile(dir=results_folder(state)):
-            pass
-    except OSError:
-        raise NotRun("the results folder cannot be written") from None
-
-
 def write_private(path: Path, data: bytes) -> None:
     """Write owner-only, and only ever show a complete file under the final name."""
     partial = path.with_name(path.name + ".partial")
@@ -197,20 +191,91 @@ def keep_log(source: Path, target: Path) -> None:
     write_private(target, data)
 
 
-def save(settings: Settings, pr: PullRequest, outcome: dict, answer: str | None, out: Path) -> Path:
-    """Save the run record and logs, and the findings when the run completed."""
-    folder = results_folder(settings.state)
+@dataclass(frozen=True)
+class RunRecord:
+    """The one name of a run's files, and what every version of its record says."""
+
+    folder: Path
+    name: str
+    facts: Mapping[str, object]
+
+    def file(self, ending: str) -> Path:
+        return self.folder / f"{self.name}{ending}"
+
+
+def encode_record(facts: Mapping[str, object], outcome: Mapping[str, object]) -> bytes:
+    """The run record as it is written."""
+    return (json.dumps({**facts, **outcome}, indent=2) + "\n").encode("utf-8")
+
+
+def create_record(path: Path, data: bytes) -> None:
+    """Create a new owner-only file and have it on disk before returning, or leave none."""
+    # O_EXCL: a file that another run made is never opened, so never removed below.
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        with suppress(OSError):
+            path.unlink()
+        raise
+
+
+def reserve_record(settings: Settings, pr: PullRequest) -> RunRecord:
+    """Record as "sent", under a name no other run has, a call that is about to be made."""
     moment = settings.now()
-    name = f"pr{pr.number}-{pr.head[:12]}-{moment:%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
-    record = {"pr": pr.number, "head": pr.head, "time": moment.isoformat(), **outcome}
-    saved = folder / f"{name}.json"
+    facts = {"pr": pr.number, "head": pr.head, "time": moment.isoformat()}
+    stem = f"pr{pr.number}-{pr.head[:12]}-{moment:%Y%m%dT%H%M%S}"
+    try:
+        folder = results_folder(settings.state)
+        for _ in range(NAME_ATTEMPTS):
+            run = RunRecord(folder, f"{stem}-{secrets.token_hex(3)}", facts)
+            if any(os.path.lexists(run.file(ending)) for ending in RUN_ENDINGS):
+                continue
+            with suppress(FileExistsError):
+                create_record(run.file(".json"), encode_record(facts, {"result": "sent"}))
+                return run
+    except OSError:
+        raise NotRun("the run record cannot be stored in the results folder") from None
+    raise NotRun("no unused name for the run record")
+
+
+def save(run: RunRecord, outcome: Mapping[str, object], answer: str | None, out: Path) -> Path:
+    """Save the logs, then the findings if there are any, then the record that says so."""
+    for ending in (".events.jsonl", ".stderr.txt"):
+        keep_log(out / ending.removeprefix("."), run.file(ending))
+    saved = run.file(".json")
     if answer is not None:
-        saved = folder / f"{name}.md"
+        saved = run.file(".md")
         write_private(saved, answer.encode("utf-8"))
-    for log in ("events.jsonl", "stderr.txt"):
-        keep_log(out / log, folder / f"{name}.{log}")
-    write_private(folder / f"{name}.json", (json.dumps(record, indent=2) + "\n").encode("utf-8"))
+    write_private(run.file(".json"), encode_record(run.facts, outcome))
     return saved
+
+
+class Unsaved(Exception):
+    """Codex answered, but its result could not be saved."""
+
+    def __init__(self, answer: Path, exit_code: int) -> None:
+        super().__init__()
+        self.answer = answer
+        self.exit_code = exit_code
+
+
+def keep_only(work: Path, answer: Path) -> None:
+    """Remove everything in the work folder but the answer file, which is left owner-only."""
+    with suppress(OSError):
+        answer.chmod(0o600)
+    for folder in (work, answer.parent):
+        for entry in folder.iterdir():
+            if entry in (answer, answer.parent):
+                continue
+            if entry.is_dir() and not entry.is_symlink():
+                shutil.rmtree(entry, ignore_errors=True)
+                continue
+            with suppress(OSError):
+                entry.unlink()
 
 
 def build_prompt(template: str, pr: PullRequest, diff: Diff, marker: str) -> str:
@@ -236,16 +301,23 @@ def recorded_review(
 ) -> None:
     """Call Codex once and record the result either way."""
     env = codex_environment(settings.environ)
-    check_results_folder(settings.state)
+    run = reserve_record(settings, pr)
     try:
         answer = review(codex, work / "copy", work / "out", env, prompt, settings.timeout)
         verdict = judge_answer(answer, pr.head, marker)
     except (NotRun, KeyboardInterrupt, OSError) as error:
         reason = str(error) if isinstance(error, NotRun) else type(error).__name__
-        record = save(settings, pr, {"result": "not_run", "reason": reason}, None, work / "out")
-        print(f"record={record}", flush=True)
+        # If this cannot be saved, the "sent" record stays and the run's own reason is shown.
+        with suppress(OSError):
+            record = save(run, {"result": "not_run", "reason": reason}, None, work / "out")
+            print(f"record={record}", flush=True)
         raise
-    saved = save(settings, pr, {"result": "completed", "verdict": verdict}, answer, work / "out")
+    try:
+        saved = save(run, {"result": "completed", "verdict": verdict}, answer, work / "out")
+    except KeyboardInterrupt:
+        raise Unsaved(work / "out" / "answer.md", 130) from None
+    except Exception:
+        raise Unsaved(work / "out" / "answer.md", 1) from None
     print(f"result=completed verdict={verdict} findings={saved}", flush=True)
 
 
@@ -272,7 +344,10 @@ def review_in(settings: Settings, source: Source, number: int, work: Path) -> No
 
 
 def start(argv: list[str], settings: Settings) -> None:
-    """Every check in order, then one review in a temporary folder that is removed."""
+    """Every check in order, then one review in a temporary folder that is removed.
+
+    The folder stays, with only the answer in it, when the answer could not be saved.
+    """
     number = parse_number(argv)
     confirm_owner(number, settings)
     check_no_api_credential(settings.environ)
@@ -283,11 +358,18 @@ def start(argv: list[str], settings: Settings) -> None:
     check_origin(source)
     # Resolved, because the sandbox rules name real paths.
     work = Path(tempfile.mkdtemp(prefix="outside-review-")).resolve()
+    unsaved: Path | None = None
     try:
         review_in(settings, source, number, work)
+    except Unsaved as error:
+        unsaved = error.answer
+        raise
     finally:
         # Only the folder made just above.
-        shutil.rmtree(work)
+        if unsaved is None:
+            shutil.rmtree(work)
+        else:
+            keep_only(work, unsaved)
 
 
 def main(argv: list[str], settings: Settings) -> int:
@@ -300,6 +382,13 @@ def main(argv: list[str], settings: Settings) -> int:
     except KeyboardInterrupt:
         print("not run: interrupted", flush=True)
         return 130
+    except Unsaved as unsaved:
+        print(
+            "codex was called, but its result could not be saved; a temporary folder can be "
+            f"cleared, so move the answer: answer={unsaved.answer}",
+            flush=True,
+        )
+        return unsaved.exit_code
     except Exception as error:
         # The message of an unexpected error could carry content, so only its type is shown.
         print(f"not run: unexpected {type(error).__name__}", flush=True)
