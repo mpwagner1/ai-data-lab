@@ -207,12 +207,13 @@ Then the PR is marked ready and the story is set to Resolved. Only the owner app
   counts too. For any other finding about code, a file and line is not enough, even with the rule
   it breaks. This is the same for every source: damian, red-hood, Codex, Gemini and CodeQL.
 - A fix in code still needs a failing test first. When the finding is that a test is missing, the
-  fix is that test; it must fail when the check it covers is removed. Such a finding goes to Needs
-  Michael only if no such test can be written. If a finding that needs a fix in code is reproduced
-  but drake cannot write a failing test for it, it stays reproduced and open. It is not
-  `SPECULATIVE` and is not fixed yet: the PR is not ready and the story goes to Needs Michael,
-  where the owner decides how it is fixed and checked. For an older problem, its own story goes to
-  Needs Michael instead, and the older-problem rule decides whether this PR waits.
+  fix is that test; it must fail when the check it covers is removed. If no such test can be
+  written, it goes to Needs Michael. The security limits and the two-round limit apply to it as to
+  any other finding. If a finding that needs a fix in code is reproduced but drake cannot write a
+  failing test for it, it stays reproduced and open. It is not `SPECULATIVE` and is not fixed yet:
+  the PR is not ready and the story goes to Needs Michael, where the owner decides how it is fixed
+  and checked. For an older problem, its own story goes to Needs Michael instead, and the
+  older-problem rule decides whether this PR waits.
 - `SPECULATIVE` is only for a finding that nobody could reproduce in any of these ways. A finding
   is not dropped for arriving without a reproduction: before one about code is labelled
   `SPECULATIVE`, drake tries a failing test. A `SPECULATIVE` finding is not fixed, and the ready
