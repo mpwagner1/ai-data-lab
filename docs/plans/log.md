@@ -451,3 +451,10 @@
 | 2026-12-23 | #238 | owner | - | Leftovers moved to a shared cleanup story; PR 239 merged. |
 | 2026-12-23 | #240 | owner | - | Approved the six changes to the review pipeline (AB#137) and started the work. |
 | 2026-12-23 | #240 | grayson | Sonnet | Build dispatched: the six rules in `CLAUDE.md` and `docs/REVIEW.md`. |
+| 2026-12-23 | #240 | grayson | Sonnet | Draft PR 241 opened (f1c3017); 1590 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #240 | owner | - | Agreed to the definition of a leftover and to when an earlier red-hood report still counts; only reviewers who have seen a finding need to agree on it. |
+| 2026-12-23 | #240 | damian | Sonnet | PR 241 at f1c3017: FAIL, 2 Medium, 1 Low and 4 wording points. |
+| 2026-12-23 | #240 | red-hood | Sonnet | PR 241 at f1c3017: FAIL, 4 Medium about the review process, 1 Medium and 4 Low about wording. |
+| 2026-12-23 | #240 | owner (Codex) | codex-cli 0.172.0 | PR 241 at f1c3017: completed, 4 leads, all confirmed, 2 of them new. |
+| 2026-12-23 | #240 | owner | - | Widened the list of fixes that bring red-hood back. |
+| 2026-12-23 | #240 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |

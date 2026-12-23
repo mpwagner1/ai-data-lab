@@ -18,19 +18,21 @@ The names below (grayson, drake, damian, red-hood, lucius, oracle, alfred) are A
 | 4. Final gate | alfred | alfred; optional Gemini opinion on routed PRs, started only by the owner; the owner approves | the PR is marked ready and the story is Resolved; only the owner merges |
 
 A PR is **routed** when it touches untrusted input, credentials, CI, permissions, publishing,
-dependencies or agent instructions (`CLAUDE.md`, `AGENTS.md`, `.claude/`). alfred records routed
-yes or no, with the reason, in the PR body and checks again after each fix. If unsure, the PR is
-routed.
+dependencies or agent instructions (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `docs/REVIEW.md`,
+`scripts/prompts/`). alfred records routed yes or no, with the reason, in the PR body and checks
+again after each fix. If unsure, the PR is routed.
 
 A PR stays a draft until stages 1 to 3 are done.
 
 ### Who reviews
 
 damian and red-hood review every PR, except a documentation PR, which has one reviewer: damian. A
-**documentation PR** changes only documents, and none of them is an agent rule file (`CLAUDE.md`,
-`AGENTS.md`, `.claude/`, this guide) or a security document (such as [SECURITY.md](SECURITY.md) or
-[risk-register.toml](risk-register.toml)). If unsure, both review. alfred checks this again after
-each fix.
+**documentation PR** changes only documents, is not [routed](#stages), and none of its documents
+holds rules that agents or reviewers follow, or security or access rules (for example
+[SECURITY.md](SECURITY.md), [risk-register.toml](risk-register.toml) and
+[DATABRICKS.md](DATABRICKS.md) hold such rules). If unsure, both review. alfred checks this again
+after each fix. For a [possible security finding](#rules), red-hood joins a documentation PR and is
+then one of its reviewers.
 
 On routed PRs, Codex stays as well. The three are compared again after about five full runs. Until
 a results log exists (AB#102, not approved yet), each results report keeps the numbers.
@@ -165,9 +167,12 @@ afterwards.
    [leftovers](#rules) and [older problems](#rules). The [Findings rules](#rules) say what may be
    fixed. There is at most one combined wording fix per round.
 3. damian does the one recheck of the round. red-hood returns only if the fix touches security or a
-   finding of his. A fix **touches security** when it changes anything on the routed list under
-   [Stages](#stages), or a security document. damian says in each recheck report whether it does,
-   alfred checks that too, and if unsure, red-hood returns.
+   finding of his, or for a [possible security finding](#rules). A fix **touches security** when it
+   changes any of these: something on the routed list under [Stages](#stages); a document with rules
+   of the kind named under [Who reviews](#who-reviews); logging or error messages; error handling in
+   a check; file paths, or file reads and writes; reruns or concurrency. This only decides whether
+   red-hood returns; it does not make a PR routed. damian says in each recheck report whether the
+   fix touches security, alfred checks that too, and if unsure, red-hood returns.
 
 For security findings, the test and the fix are committed and pushed together, and only for Medium
 or Low ones. For a Critical or High security finding, including on a PR that is already open, commit
@@ -198,9 +203,9 @@ A PR is ready only if alfred confirms all of this:
 - Each required report was returned by the reviewer to alfred in the session. A PR comment alone
   never counts.
 - Each required report has a passing `STATUS`. damian's names the PR's current head (`HEAD`, the
-  commit). red-hood's last passing report may name an earlier commit, as long as no later commit
-  [touches security](#3-fixes) or a finding of his; otherwise he reviews again, and his report
-  names the current head.
+  commit). For red-hood, his latest report is the one that must pass: an older pass never replaces
+  a newer fail. It may name an earlier commit only if no later commit [touches security](#3-fixes)
+  or a finding of his; otherwise he reviews again, and his report names the current head.
 - No reproduced finding is left open. Every one is fixed in this PR, except
   [leftovers](#rules) and [older problems](#rules): these must still be fixed, but do not hold up
   this PR, and the ready report lists each with its story number (a security finding as area and
@@ -248,18 +253,25 @@ After each merge, alfred leaves a short handoff note on the next story and the o
   was not fixed.
 - An **older problem** is one that is older than the PR, sits in code or text the PR does not
   change (another function in a changed file, or another passage in a changed document, counts as
-  unchanged), and is not made worse by the PR. Each [reviewer](#who-reviews) of the PR confirms
-  this in a report; until then, it is not an older problem. It gets its own story and PR, unless it
-  is a leftover. Anything the PR caused or made worse is fixed
-  in the PR, in whatever file it is. If the PR's change makes an old passage wrong or
+  unchanged), and is not made worse by the PR. Until the reviewers [agree](#rules) on this, it is
+  not an older problem. It gets its own story and PR, unless it is a leftover. Anything the PR
+  caused or made worse is fixed in the PR, in whatever file it is; the one exception is a leftover,
+  which may be something the PR caused. If the PR's change makes an old passage wrong or
   contradictory, that is caused by the PR. For a Critical or High security finding, the limits
   under **Security findings in a public repo** below still apply.
 - A **leftover** is a reproduced finding that is rare and minor, which means all of these hold: it
-  is not a security finding; it does not happen in normal use; if it does happen, no data is lost
-  or wrong and no failed check is reported as passed; and each reviewer who reported on the PR
-  agrees in a report. If unsure, it is not a leftover. Once the reviewers pass, alfred puts the
-  leftovers into one shared cleanup story. They still get fixed, but together, and the ready report
-  lists each one with that story's number.
+  is not a security finding; it does not happen in normal use (for a finding in a document: a reader
+  who follows the text in normal work would not do the wrong thing); if it does happen, no data is
+  lost or wrong, and no check that failed, errored or did not run is reported as passed; it cannot
+  let a step, review or approval be skipped; and the reviewers [agree](#rules). If unsure, it is not
+  a leftover. Once the reviewers pass, alfred puts the leftovers into one shared cleanup story. They
+  still get fixed, but together, and the ready report lists each one with that story's number.
+- To **agree** that a finding is a leftover or an older problem takes damian, and red-hood if he has
+  seen the finding, each in a report that names it. An outside tool, the builder and alfred never
+  count. The exception is a **possible security finding**: one that any source calls a security
+  finding, or where there is doubt. Both damian and red-hood must then say whether it is one, how
+  severe it is and whether it is an older problem, and red-hood returns for that, on a documentation
+  PR too.
 - Codex, Gemini and CodeQL findings are leads, not verdicts: each is reproduced, or not, as above.
 - If CodeQL blocks a merge on a `SPECULATIVE` finding, the owner decides what to do, for example
   by dismissing the alert with a reason; an agent never dismisses an alert.
@@ -279,9 +291,9 @@ After each merge, alfred leaves a short handoff note on the next story and the o
 
 **Tests**
 
-- A round is the first pass or one round of fixes. The full test suite (`uv run pytest`) runs once
-  per round, by the builder (grayson; lucius when he builds), and in CI. Everyone else runs only
-  the related tests.
+- The full test suite (`uv run pytest`) runs once for the first pass and once per fix round, by the
+  builder (grayson; lucius when he builds), and in CI. Everyone else runs only the related tests,
+  which include any test needed to prove or check a finding.
 
 **Outside models**
 
