@@ -37,9 +37,11 @@ A second opinion from a model made by another company, on routed PRs only.
 - Only the owner starts it, as with every outside review (Codex or Gemini).
 - It runs Codex through the project's own [script](../scripts/outside_review.py) with the
   project's own [prompt](../scripts/prompts/outside_review.md), never the Codex plugin. See
-  [Starting a Codex review](#starting-a-codex-review). Stage 2 stays "not run" unless the ChatGPT
-  settings in AB#98 are in place (model training off, automatic reload off; done 2026-12-22) and
-  the open [keychain check](#not-in-place-yet) is settled. It does not wait for the Gemini script.
+  [Starting a Codex review](#starting-a-codex-review). It does not wait for the Gemini script.
+- It needs all of this: the owner starts it, from a clean, up-to-date checkout of `main`; the two
+  ChatGPT settings in AB#98 stay off (model training and automatic reload; set 2026-12-22); and the
+  [keychain check](#keychain-check-settled-2026-12-22) is still current (done with codex-cli
+  0.172.0 on macOS 27.3.1; repeated after a Codex update or a major macOS update).
 - At most 3 Codex reviews a day.
 - It always comes after red-hood and never replaces it.
 - Findings are saved outside the repo.
@@ -75,8 +77,11 @@ is never retried by the script.
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts
 every override under `--strict-config`, and does not load the `AGENTS.md` in the copy. No run
-against the real service has been made. Another version is refused until the sandbox has been
-tested again and the version in the script changed.
+against the real service has been made, so signed-in runs are untested. Another version is refused
+until the sandbox has been tested again and the version in the script changed.
+
+Repeat the [keychain check](#keychain-check-settled-2026-12-22) after a Codex update or a major
+macOS update. The script does not check the macOS version, so the owner has to remember that one.
 
 Limits of what it protects against:
 
@@ -85,7 +90,9 @@ Limits of what it protects against:
   features are Codex's own, so they are only as good as Codex's handling of them.
 - A refused action often leaves no trace in Codex's event log, so the script cannot tell that one
   happened. Such a run can be counted as completed.
-- Whether a sandboxed command can read the macOS keychain is not verified.
+- The macOS keychain was tested only as described under
+  [Keychain check](#keychain-check-settled-2026-12-22). Whether a program that asks the keychain
+  service directly can read an entry is not verified.
 - Commands can still read system folders such as `/Applications`, `/private/etc` and parts of
   `/private/var/db`. The proof covers files and the network, not other system services such as the
   clipboard.
@@ -94,6 +101,19 @@ Limits of what it protects against:
 - The typed confirmation, the `CLAUDECODE` check and the comparison with `main` stop accidents,
   not an agent with a shell, which can get past them. The rule that no agent starts an outside
   review still applies.
+
+#### Keychain check: settled 2026-12-22
+
+The owner accepted this result on 2026-12-22. It was tested with the script's own settings from
+`main`, codex-cli 0.172.0 and macOS 27.3.1, on a made-up login keychain entry that was deleted
+afterwards.
+
+- A command run through `codex sandbox` could not read the entry with the macOS `security` tool,
+  whether or not it named the keychain. The same read worked outside the sandbox.
+- The sandbox also refused access to the keychain file.
+- Not tested: a program that asks the keychain service directly, other macOS versions and other
+  password stores.
+- This was a separate test. The script's sandbox proof does not repeat it on each run.
 
 ### 3. Fixes
 
@@ -217,7 +237,6 @@ the listed findings and what the fix touched.
 | Missing | Tracked in | What it means today |
 | --- | --- | --- |
 | CodeQL is not enabled | AB#97 | The CodeQL check in stage 4 does not run |
-| Codex script built, not used yet; Gemini not built | AB#96 | Stage 2 is "not run" unless the ChatGPT settings in AB#98 are off (done 2026-12-22) and the keychain check below is settled; the stage 4 Gemini opinion is unavailable until AB#104 is done and its script is built and merged |
-| Whether a sandboxed command can read the macOS keychain is not verified | AB#96 | No real Codex run happens before it is |
+| Codex script built, not used yet; Gemini not built | AB#96 | No real Codex review has run; stage 2 is "not run" until the owner [starts one](#starting-a-codex-review), with the ChatGPT settings in AB#98 off (done 2026-12-22); the stage 4 Gemini opinion is unavailable until AB#104 is done and its script is built and merged |
 | Google settings for Gemini are not confirmed: Gemini Apps Activity off; Enable Telemetry and Use AI Credits off in Antigravity | AB#104 | No Gemini opinion runs before they are confirmed |
 | The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |
