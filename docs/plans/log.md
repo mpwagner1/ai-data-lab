@@ -406,3 +406,4 @@
 | 2026-12-22 | #234 | damian, red-hood | Sonnet | PR 235 at 387ac6a: both PASS, no new findings. Marked ready. |
 | 2026-12-22 | #234 | owner | - | PR 235 merged; AB#50 closed. Follow-up story AB#105 created. |
 | 2026-12-22 | AB#100 | Alfred | Opus | Results report written. |
+| 2026-12-22 | #236 | grayson | Sonnet | Guide update after the first full run dispatched, on the same branch as the results report. |

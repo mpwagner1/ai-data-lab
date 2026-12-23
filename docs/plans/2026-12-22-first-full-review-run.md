@@ -94,8 +94,8 @@ owner started Codex took about 2 minutes, the 28 seconds included.
   showed that they mattered enough to fix.
 - **That was partly a handover mistake by `alfred`.** One of those observations was given to the
   reviewers as "known, do not report", and the other was not passed on at all.
-- **Ratings differed.** The reviewers rated the same finding differently three times. The owner
-  settled the only one rated High; it became Low.
+- **Ratings differed.** Four of the six findings were rated differently by different agents or Codex.
+  The owner settled the only one rated High; it became Low.
 
 ### What it does not show
 
