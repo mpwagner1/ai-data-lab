@@ -60,6 +60,7 @@ else:
     KEPT = {}
 
 from outside_review_codex import (
+    ANSWER_FILE,
     MAX_EVENT_BYTES,
     check_no_api_credential,
     check_no_global_instructions,
@@ -243,24 +244,88 @@ def reserve_record(settings: Settings, pr: PullRequest) -> RunRecord:
 
 
 def save(run: RunRecord, outcome: Mapping[str, object], answer: str | None, out: Path) -> Path:
-    """Save the logs, then the findings if there are any, then the record that says so."""
-    for ending in (".events.jsonl", ".stderr.txt"):
-        keep_log(out / ending.removeprefix("."), run.file(ending))
+    """Save the findings if there are any, then the logs, then the record that says so."""
     saved = run.file(".json")
     if answer is not None:
         saved = run.file(".md")
         write_private(saved, answer.encode("utf-8"))
+    for ending in (".events.jsonl", ".stderr.txt"):
+        keep_log(out / ending.removeprefix("."), run.file(ending))
     write_private(run.file(".json"), encode_record(run.facts, outcome))
     return saved
 
 
-class Unsaved(Exception):
-    """Codex answered, but its result could not be saved."""
+class Stop(Exception):
+    """A run that called codex and did not end well. It has been reported; cleanup is left."""
 
-    def __init__(self, answer: Path, exit_code: int) -> None:
+    def __init__(self, code: int, keep: Path | None = None) -> None:
         super().__init__()
-        self.answer = answer
-        self.exit_code = exit_code
+        self.code = code
+        self.keep = keep
+
+
+def say(line: str) -> None:
+    """Print a line. A terminal that has gone away must not stop what comes after."""
+    with suppress(OSError):
+        print(line, flush=True)
+
+
+def describe(error: BaseException) -> str:
+    """The reason to show. The message of an unexpected error could carry content."""
+    if isinstance(error, NotRun):
+        return str(error)
+    if isinstance(error, KeyboardInterrupt):
+        return "interrupted"
+    return f"unexpected {type(error).__name__}"
+
+
+def exit_code(error: BaseException) -> int:
+    return 130 if isinstance(error, KeyboardInterrupt) else 1
+
+
+def record_result(run: RunRecord) -> str:
+    """The result that the record on disk gives. Never raises: the caller has yet to report."""
+    try:
+        return json.loads(run.file(".json").read_bytes())["result"]
+    except BaseException:
+        return "unknown"
+
+
+def failed_call(run: RunRecord, error: BaseException, out: Path) -> Stop:
+    """Record and report a call that gave no accepted answer."""
+    reason = str(error) if isinstance(error, NotRun) else type(error).__name__
+    code = exit_code(error)
+    try:
+        save(run, {"result": "not_run", "reason": reason}, None, out)
+    except KeyboardInterrupt:
+        code = 130
+    except Exception:
+        pass  # The line below says what the record reads.
+    notes = {"not_run": "see the record", "sent": 'the record still reads "sent"'}
+    note = notes.get(record_result(run), 'the record may still read "sent"')
+    say(f"not run: {describe(error)}; codex was called; {note}: record={run.file('.json')}")
+    return Stop(code)
+
+
+def after_answer(run: RunRecord, error: BaseException, answer: Path, verdict: str | None) -> Stop:
+    """Report what became of an answer when something went wrong after codex gave it."""
+    code = exit_code(error)
+    if verdict is not None and record_result(run) == "completed":
+        say(f"result=completed verdict={verdict} findings={run.file('.md')}")
+        return Stop(code)
+    problem = "the answer was not checked" if verdict is None else "its result could not be saved"
+    say(
+        f"codex was called, but {problem}; a temporary folder can be cleared, "
+        f"so move the answer: answer={answer}"
+    )
+    return Stop(code, answer)
+
+
+def has_content(path: Path) -> bool:
+    try:
+        return path.stat().st_size > 0
+    except OSError:
+        return False
 
 
 def keep_only(work: Path, answer: Path) -> None:
@@ -302,23 +367,20 @@ def recorded_review(
     """Call Codex once and record the result either way."""
     env = codex_environment(settings.environ)
     run = reserve_record(settings, pr)
+    answer_file = work / "out" / ANSWER_FILE
+    answer: str | None = None
+    verdict: str | None = None
     try:
         answer = review(codex, work / "copy", work / "out", env, prompt, settings.timeout)
         verdict = judge_answer(answer, pr.head, marker)
-    except (NotRun, KeyboardInterrupt, OSError) as error:
-        reason = str(error) if isinstance(error, NotRun) else type(error).__name__
-        # If this cannot be saved, the "sent" record stays and the run's own reason is shown.
-        with suppress(OSError):
-            record = save(run, {"result": "not_run", "reason": reason}, None, work / "out")
-            print(f"record={record}", flush=True)
-        raise
-    try:
         saved = save(run, {"result": "completed", "verdict": verdict}, answer, work / "out")
-    except KeyboardInterrupt:
-        raise Unsaved(work / "out" / "answer.md", 130) from None
-    except Exception:
-        raise Unsaved(work / "out" / "answer.md", 1) from None
-    print(f"result=completed verdict={verdict} findings={saved}", flush=True)
+        say(f"result=completed verdict={verdict} findings={saved}")
+    except BaseException as error:
+        # An interrupt can come after codex wrote its answer and before review() returned it.
+        cut_off = isinstance(error, KeyboardInterrupt) and has_content(answer_file)
+        if isinstance(error, NotRun) or (answer is None and not cut_off):
+            raise failed_call(run, error, work / "out") from None
+        raise after_answer(run, error, answer_file, verdict) from None
 
 
 def review_in(settings: Settings, source: Source, number: int, work: Path) -> None:
@@ -343,10 +405,31 @@ def review_in(settings: Settings, source: Source, number: int, work: Path) -> No
     recorded_review(settings, settings.codex, pr, work, prompt, marker)
 
 
-def start(argv: list[str], settings: Settings) -> None:
+def report(error: BaseException) -> int:
+    """Print why a run that did not call codex did not happen."""
+    say(f"not run: {describe(error)}")
+    return exit_code(error)
+
+
+def clean_up(work: Path, keep: Path | None, code: int) -> int:
+    """Remove the work folder, all but an answer to keep. Return the run's exit code."""
+    try:
+        # Only the folder that start() made.
+        if keep is None:
+            shutil.rmtree(work)
+        else:
+            keep_only(work, keep)
+    except (Exception, KeyboardInterrupt) as error:
+        undone = "removed" if keep is None else "emptied"
+        say(f"the work folder could not be {undone}: {work}")
+        return 130 if isinstance(error, KeyboardInterrupt) else code
+    return code
+
+
+def start(argv: list[str], settings: Settings) -> int:
     """Every check in order, then one review in a temporary folder that is removed.
 
-    The folder stays, with only the answer in it, when the answer could not be saved.
+    The folder stays, with only the answer in it, when an answer could not be checked or saved.
     """
     number = parse_number(argv)
     confirm_owner(number, settings)
@@ -358,42 +441,26 @@ def start(argv: list[str], settings: Settings) -> None:
     check_origin(source)
     # Resolved, because the sandbox rules name real paths.
     work = Path(tempfile.mkdtemp(prefix="outside-review-")).resolve()
-    unsaved: Path | None = None
+    keep: Path | None = None
+    code = 0
     try:
         review_in(settings, source, number, work)
-    except Unsaved as error:
-        unsaved = error.answer
-        raise
+    except Stop as stop:
+        code, keep = stop.code, stop.keep
+    except BaseException as error:
+        # Reported before the cleanup, so that a cleanup that fails cannot replace it.
+        code = report(error)
     finally:
-        # Only the folder made just above.
-        if unsaved is None:
-            shutil.rmtree(work)
-        else:
-            keep_only(work, unsaved)
+        code = clean_up(work, keep, code)
+    return code
 
 
 def main(argv: list[str], settings: Settings) -> int:
     """Run once, print why if the review did not happen, and return the exit code."""
     try:
-        start(argv, settings)
-    except NotRun as reason:
-        print(f"not run: {reason}", flush=True)
-        return 1
-    except KeyboardInterrupt:
-        print("not run: interrupted", flush=True)
-        return 130
-    except Unsaved as unsaved:
-        print(
-            "codex was called, but its result could not be saved; a temporary folder can be "
-            f"cleared, so move the answer: answer={unsaved.answer}",
-            flush=True,
-        )
-        return unsaved.exit_code
-    except Exception as error:
-        # The message of an unexpected error could carry content, so only its type is shown.
-        print(f"not run: unexpected {type(error).__name__}", flush=True)
-        return 1
-    return 0
+        return start(argv, settings)
+    except BaseException as error:
+        return report(error)
 
 
 def _interrupt(signal_number: int, frame: object) -> None:

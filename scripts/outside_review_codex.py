@@ -25,6 +25,8 @@ CODEX_VERSION = "codex-cli 0.172.0"
 GLOBAL_INSTRUCTIONS = ("AGENTS.md", "AGENTS.override.md")
 REFUSED = "Operation not permitted"
 PROOF_TIMEOUT = 30
+# Where codex writes its answer, in the folder for its output.
+ANSWER_FILE = "answer.md"
 MAX_ANSWER_BYTES = 200_000
 MAX_EVENT_BYTES = 5_000_000
 ALLOWED_ENVIRONMENT = ("HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TERM", "CODEX_HOME")
@@ -381,7 +383,7 @@ def review(
     timeout: float,
 ) -> str:
     """Call Codex once and return its answer text; the caller judges it."""
-    answer, events, errors = out / "answer.md", out / "events.jsonl", out / "stderr.txt"
+    answer, events, errors = out / ANSWER_FILE, out / "events.jsonl", out / "stderr.txt"
     code = run_bounded(
         exec_command(codex, copy, answer),
         cwd=out,

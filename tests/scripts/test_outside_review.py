@@ -36,6 +36,16 @@ def record(settings: Settings) -> dict[str, Any]:
     return json.loads(path.read_text())
 
 
+def words(text: str) -> str:
+    """What the output says, without its paths: a temporary path can hold a test's own name."""
+    return re.sub(r"/[^\s'\"]+", " ", text).lower()
+
+
+def not_run_line(out: str) -> str:
+    [line] = [line for line in out.splitlines() if line.startswith("not run: ")]
+    return line
+
+
 def test_completed_run_saves_private_findings_and_prints_only_path(
     make_settings: Make,
     codex: Any,
@@ -255,7 +265,9 @@ def test_an_oversized_event_log_is_not_run(
 ) -> None:
     monkeypatch.setattr("outside_review_codex.MAX_EVENT_BYTES", 10)
     assert main(["7"], make_settings()) == 1
-    assert capsys.readouterr().out.splitlines()[-1] == "not run: events is over the size limit"
+    line = not_run_line(capsys.readouterr().out)
+    assert line.startswith("not run: events is over the size limit")
+    assert "called" in words(line)
 
 
 @pytest.mark.parametrize(
@@ -319,7 +331,12 @@ def test_bad_run_is_not_run_and_is_not_retried(
     codex.behave(**behaviour)
     settings = make_settings()
     assert main(["7"], settings) == 1
-    assert capsys.readouterr().out.splitlines()[-1] == f"not run: {reason}"
+    out = capsys.readouterr().out
+    line = not_run_line(out)
+    assert line.startswith(f"not run: {reason}")
+    assert "called" in words(line)
+    [saved] = results(settings, "*.json")
+    assert str(saved) in out
     assert record(settings)["result"] == "not_run"
     assert record(settings)["reason"] == reason
     assert results(settings, "*.md") == []
@@ -1033,7 +1050,7 @@ def test_an_interrupt_while_storing_the_sent_record_leaves_none(
     assert results(settings, "*") == []
 
 
-def test_the_logs_are_saved_first_and_the_record_last(
+def test_the_findings_are_saved_first_and_the_record_last(
     make_settings: Make, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings = make_settings()
@@ -1046,4 +1063,449 @@ def test_the_logs_are_saved_first_and_the_record_last(
 
     after_the_call(monkeypatch, lambda: monkeypatch.setattr(os, "replace", noting))
     assert main(["7"], settings) == 0
-    assert saved == ["events.jsonl", "stderr.txt", "md", "json"]
+    assert saved == ["md", "events.jsonl", "stderr.txt", "json"]
+
+
+# Once codex has been called, the output says so and where to look; "not run" is only for a
+# run that codex did not answer.
+
+
+def fail_in(
+    monkeypatch: pytest.MonkeyPatch,
+    owner: Any,
+    name: str,
+    error: type[BaseException],
+    folder: Path,
+    seen: Callable[[], None] = lambda: None,
+) -> None:
+    """Make `owner.name` raise for anything in `folder`, after calling `seen`."""
+    real = getattr(owner, name)
+
+    def failing(path: Any, *args: Any, **kwargs: Any) -> Any:
+        if not Path(path).resolve().is_relative_to(folder.resolve()):
+            return real(path, *args, **kwargs)
+        seen()
+        raise error
+
+    monkeypatch.setattr(owner, name, failing)
+
+
+def interrupt_at_replace(monkeypatch: pytest.MonkeyPatch, ending: str, *, after: bool) -> None:
+    """Interrupt once, just before or just after a file with this ending gets its final name."""
+    real = os.replace
+    waiting = [True]
+
+    def interrupted(source: Any, target: Any) -> None:
+        if not (waiting and str(target).endswith(ending)):
+            real(source, target)
+            return
+        waiting.clear()
+        if after:
+            real(source, target)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "replace", interrupted)
+
+
+def holding(out: str, text: str) -> list[Path]:
+    """The files named in the output that hold exactly this text."""
+    return [path for path in paths_named_in(out) if path.is_file() and path.read_text() == text]
+
+
+def assert_answer_kept_and_reported(out: str, repo: Any) -> None:
+    assert "not run" not in words(out)
+    assert "called" in words(out)
+    assert "SECRET-FINDING-TEXT" not in out
+    assert holding(out, ANSWER.replace("{head}", repo.head)), f"answer not named: {out!r}"
+
+
+@pytest.mark.parametrize(
+    ("owner", "name", "error", "code"),
+    [
+        (shutil, "rmtree", KeyboardInterrupt, 130),
+        (Path, "iterdir", OSError, 1),
+    ],
+    ids=["interrupt", "os error"],
+)
+def test_a_kept_answer_is_reported_before_a_cleanup_that_fails(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    owner: Any,
+    name: str,
+    error: type[BaseException],
+    code: int,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    printed_before: list[str] = []
+
+    def note() -> None:
+        printed_before.append(capsys.readouterr().out)
+
+    def break_both() -> None:
+        break_disk(monkeypatch, settings.state / "results", only=(".md",))
+        fail_in(monkeypatch, owner, name, error, work_parent, note)
+
+    after_the_call(monkeypatch, break_both)
+    assert main(["7"], settings) == code
+    assert printed_before, "the cleanup did not reach the step that was made to fail"
+    assert_answer_kept_and_reported(printed_before[0], repo)
+    assert "not run" not in words("".join(printed_before) + capsys.readouterr().out)
+
+
+@pytest.mark.parametrize(
+    "failing",
+    [(".events.jsonl",), (".stderr.txt",), (".events.jsonl", ".stderr.txt")],
+    ids=["event log", "error output", "both logs"],
+)
+def test_findings_are_saved_when_only_a_log_cannot_be(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    failing: tuple[str, ...],
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    break_results_after_the_call(monkeypatch, settings, failing)
+    assert main(["7"], settings) == 1
+    [findings] = results(settings, "*.md")
+    assert findings.read_text() == ANSWER.replace("{head}", repo.head)
+    assert stat.S_IMODE(findings.stat().st_mode) == 0o600
+    assert "completed" not in [made.get("result") for made in records(settings)]
+    assert_answer_kept_and_reported(capsys.readouterr().out, repo)
+
+
+def test_an_interrupt_while_the_answer_is_judged_keeps_the_answer(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+
+    def interrupted(*args: object) -> str:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(outside_review, "judge_answer", interrupted)
+    assert main(["7"], make_settings()) == 130
+    assert_answer_kept_and_reported(capsys.readouterr().out, repo)
+
+
+@pytest.mark.parametrize("ending", [".md", ".events.jsonl", ".stderr.txt", ".json"])
+def test_an_interrupt_while_any_file_is_saved_keeps_the_answer(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    ending: str,
+) -> None:
+    codex.behave(answer=ANSWER)
+    after_the_call(monkeypatch, lambda: interrupt_at_replace(monkeypatch, ending, after=False))
+    assert main(["7"], make_settings()) == 130
+    assert_answer_kept_and_reported(capsys.readouterr().out, repo)
+
+
+def assert_saved_findings_named(settings: Settings, out: str) -> None:
+    [findings] = results(settings, "*.md")
+    assert str(findings) in out
+    assert record(settings)["result"] == "completed"
+    assert "not run" not in words(out)
+    assert "SECRET-FINDING-TEXT" not in out
+
+
+def test_an_interrupt_just_after_the_final_record_names_the_saved_findings(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    after_the_call(monkeypatch, lambda: interrupt_at_replace(monkeypatch, ".json", after=True))
+    assert main(["7"], settings) == 130
+    assert_saved_findings_named(settings, capsys.readouterr().out)
+
+
+def test_an_interrupt_before_the_success_line_names_the_saved_findings(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    real = builtins.print
+    waiting = [True]
+
+    def interrupted_once(*args: Any, **kwargs: Any) -> None:
+        # The first line printed once the final record says "completed".
+        if waiting and [made.get("result") for made in records(settings)] == ["completed"]:
+            waiting.clear()
+            raise KeyboardInterrupt
+        real(*args, **kwargs)
+
+    monkeypatch.setattr(builtins, "print", interrupted_once)
+    assert main(["7"], settings) == 130
+    assert_saved_findings_named(settings, capsys.readouterr().out)
+
+
+def test_an_interrupt_during_the_cleanup_after_success_is_not_reported_not_run(
+    make_settings: Make,
+    codex: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    fail_in(monkeypatch, shutil, "rmtree", KeyboardInterrupt, work_parent)
+    assert main(["7"], settings) == 130
+    assert_saved_findings_named(settings, capsys.readouterr().out)
+
+
+def raising(error: BaseException) -> Callable[..., Any]:
+    def failing(*args: object, **kwargs: object) -> Any:
+        raise error
+
+    return failing
+
+
+@pytest.mark.parametrize(
+    ("target", "error", "reason", "code"),
+    [
+        ("outside_review.review", outside_review.NotRun("timeout"), "timeout", 1),
+        ("outside_review.review", KeyboardInterrupt(), "interrupted", 130),
+        ("outside_review_codex._events", RecursionError(), "unexpected RecursionError", 1),
+    ],
+    ids=["timeout", "interrupt", "unexpected error"],
+)
+def test_a_failed_call_is_not_run_but_said_to_have_been_made(
+    make_settings: Make,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    target: str,
+    error: BaseException,
+    reason: str,
+    code: int,
+) -> None:
+    monkeypatch.setattr(target, raising(error))
+    settings = make_settings()
+    assert main(["7"], settings) == code
+    out = capsys.readouterr().out
+    line = not_run_line(out)
+    assert line.startswith(f"not run: {reason}")
+    assert "called" in words(line)
+    [saved] = results(settings, "*.json")
+    assert str(saved) in out
+    if record(settings)["result"] == "sent":
+        assert "sent" in words(out)
+    assert results(settings, "*.md") == []
+
+
+@pytest.mark.parametrize("failing", [(".json",), EVERY_FILE], ids=["record", "everything"])
+@pytest.mark.parametrize(
+    ("behaviour", "reason"),
+    [
+        ({"code": 1, "stderr": "You hit your usage limit."}, "usage limit"),
+        ({"answer": "All fine."}, "missing or malformed verdict"),
+    ],
+    ids=["usage limit", "bad verdict"],
+)
+def test_a_record_that_cannot_be_updated_is_named_and_said_to_read_sent(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: dict[str, Any],
+    reason: str,
+    failing: tuple[str, ...],
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    break_results_after_the_call(monkeypatch, settings, failing)
+    assert main(["7"], settings) == 1
+    out = capsys.readouterr().out
+    line = not_run_line(out)
+    assert line.startswith(f"not run: {reason}")
+    assert "called" in words(line)
+    [saved] = results(settings, "*.json")
+    assert record(settings)["result"] == "sent"
+    assert str(saved) in out
+    assert "sent" in words(out)
+
+
+def test_an_interrupt_while_a_failed_run_is_recorded_still_says_codex_was_called(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(code=1, stderr="You hit your usage limit.")
+    settings = make_settings()
+    after_the_call(monkeypatch, lambda: interrupt_at_replace(monkeypatch, ".json", after=False))
+    assert main(["7"], settings) == 130
+    out = capsys.readouterr().out
+    assert "called" in words(not_run_line(out))
+    [saved] = results(settings, "*.json")
+    assert str(saved) in out
+    assert "sent" in words(out)
+
+
+CLEANUP_ERRORS = pytest.mark.parametrize(
+    ("error", "code"), [(KeyboardInterrupt, 130), (OSError, 1)], ids=["interrupt", "os error"]
+)
+
+
+def left_behind(work_parent: Path) -> Path:
+    [work] = work_parent.resolve().iterdir()
+    return work
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, OSError], ids=["interrupt", "os error"])
+def test_a_work_folder_left_after_success_is_named(
+    make_settings: Make,
+    codex: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    error: type[BaseException],
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    fail_in(monkeypatch, shutil, "rmtree", error, work_parent)
+    code = main(["7"], settings)
+    # The result is saved, so an OS error here does not make the run a failure.
+    assert code == (130 if error is KeyboardInterrupt else 0)
+    out = capsys.readouterr().out
+    assert str(left_behind(work_parent)) in out
+    assert_saved_findings_named(settings, out)
+
+
+@CLEANUP_ERRORS
+def test_a_work_folder_left_after_a_failed_call_is_named_beside_the_reason(
+    make_settings: Make,
+    codex: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    error: type[BaseException],
+    code: int,
+) -> None:
+    codex.behave(code=1, stderr="You hit your usage limit.")
+    fail_in(monkeypatch, shutil, "rmtree", error, work_parent)
+    assert main(["7"], make_settings()) == code
+    out = capsys.readouterr().out
+    assert str(left_behind(work_parent)) in out
+    assert any(line.startswith("not run: usage limit") for line in out.splitlines())
+    assert "called" in words(out)
+
+
+@CLEANUP_ERRORS
+def test_a_work_folder_left_before_the_call_is_named(
+    make_settings: Make,
+    codex: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    error: type[BaseException],
+    code: int,
+) -> None:
+    codex.behave(leaks=["control"])
+    fail_in(monkeypatch, shutil, "rmtree", error, work_parent)
+    assert main(["7"], make_settings()) == code
+    out = capsys.readouterr().out
+    assert codex.calls("exec") == []
+    assert str(left_behind(work_parent)) in out
+    assert "not run: sandbox proof failed: control read inside" in out
+    assert "called" not in words(out)
+
+
+@pytest.mark.parametrize(
+    ("behaviour", "changes"),
+    [({"leaks": ["control"]}, {}), ({}, {"codex": None}), ({}, {"ask": lambda question: "8"})],
+    ids=["failed proof", "no codex", "not confirmed"],
+)
+def test_a_run_stopped_before_the_call_does_not_say_codex_was_called(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    behaviour: dict[str, Any],
+    changes: dict[str, Any],
+) -> None:
+    codex.behave(**behaviour)
+    assert main(["7"], make_settings(**changes)) == 1
+    out = capsys.readouterr().out
+    assert codex.calls("exec") == []
+    assert not_run_line(out)
+    assert "called" not in words(out)
+
+
+@pytest.mark.parametrize(
+    ("target", "error", "code"),
+    [
+        ("outside_review_codex._events", KeyboardInterrupt(), 130),
+        ("outside_review.judge_answer", RecursionError(), 1),
+    ],
+    ids=["interrupt inside review", "unexpected error while judging"],
+)
+def test_an_answer_that_was_not_checked_is_kept_and_said_so(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    target: str,
+    error: BaseException,
+    code: int,
+) -> None:
+    codex.behave(answer=ANSWER)
+    monkeypatch.setattr(target, raising(error))
+    assert main(["7"], make_settings()) == code
+    out = capsys.readouterr().out
+    assert_answer_kept_and_reported(out, repo)
+    assert "not checked" in out
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, OSError], ids=["interrupt", "os error"])
+def test_a_record_that_cannot_be_read_back_still_gives_a_message(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    error: type[BaseException],
+) -> None:
+    codex.behave(code=1, stderr="You hit your usage limit.")
+    settings = make_settings()
+    folder = settings.state / "results"
+    after_the_call(monkeypatch, lambda: fail_in(monkeypatch, Path, "read_bytes", error, folder))
+    assert main(["7"], settings) == 1
+    line = not_run_line(capsys.readouterr().out)
+    assert line.startswith("not run: usage limit; codex was called")
+    assert 'may still read "sent"' in line
+    [saved] = results(settings, "*.json")
+    assert str(saved) in line
+
+
+def test_an_answer_is_kept_when_its_message_cannot_be_printed(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    break_results_after_the_call(monkeypatch, settings, (".md",))
+    # A closed terminal: every print fails.
+    monkeypatch.setattr(builtins, "print", raising(OSError(errno.EIO, "gone")))
+    assert main(["7"], settings) == 1
+    [kept] = [path for path in work_parent.rglob("*") if path.is_file()]
+    assert kept.read_text() == ANSWER.replace("{head}", repo.head)
