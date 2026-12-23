@@ -390,3 +390,42 @@
 | 2026-12-22 | #232 | damian | Sonnet | First review of PR 233 dispatched at 7a96afd. |
 | 2026-12-22 | #232 | damian | Sonnet | PR 233 at 7a96afd: PASS, one Low (outdated line in the plan). Alfred fixes it, with the stage 3 row accepted on PR 226. |
 | 2026-12-22 | #232 | damian, red-hood | Sonnet | PR 233 fix round 1: narrow re-review by damian, then first review by red-hood. Results go in the next log commit. |
+| 2026-12-22 | #232 | damian | Sonnet | PR 233 at 617cfda: PASS, no findings. |
+| 2026-12-22 | #232 | red-hood | Sonnet | PR 233 at 617cfda: PASS, no findings. Marked ready. |
+| 2026-12-22 | #232 | owner | - | PR 233 merged; AB#97 closed. |
+| 2026-12-22 | AB#50 | Alfred | Opus | The owner rated it Medium and chose it for the first full review run. Plan written; waiting for approval. |
+| 2026-12-22 | AB#50 | owner | - | Approved the plan for the first full review run. |
+| 2026-12-22 | #234 | drake | Sonnet | Failing tests for AB#50, not pushed: 47 fail on main as intended; one design gap found (Medium). |
+| 2026-12-22 | #234 | grayson | Sonnet | Draft PR 235 (66d89bf), test and fix together; 1487 tests pass. One command denied (a needless rm), reported and not retried. |
+| 2026-12-22 | #234 | gordon | Sonnet | Contracts agree; two comment lines added (34f3f53). |
+| 2026-12-22 | #234 | damian | Sonnet | PR 235 at 34f3f53: FAIL, 3 findings, all reproduced. |
+| 2026-12-22 | #234 | red-hood | Sonnet | PR 235 at 34f3f53: changes needed, 3 findings, all reproduced, 2 the same as damian's. |
+| 2026-12-22 | #234 | owner (Codex) | codex-cli 0.172.0 | PR 235 at 34f3f53: completed, 3 leads, all reproduced. The owner rated the one marked High as Low. |
+| 2026-12-22 | #234 | drake | Sonnet | Fix round 1: 17 failing tests, not pushed. |
+| 2026-12-22 | #234 | grayson | Sonnet | Fix round 1 pushed (387ac6a); 1516 tests pass, CI and CodeQL green. |
+| 2026-12-22 | #234 | damian, red-hood | Sonnet | PR 235 at 387ac6a: both PASS, no new findings. Marked ready. |
+| 2026-12-22 | #234 | owner | - | PR 235 merged; AB#50 closed. Follow-up story AB#105 created. |
+| 2026-12-22 | AB#100 | Alfred | Opus | Results report written. |
+| 2026-12-22 | #236 | grayson | Sonnet | Guide update after the first full run dispatched, on the same branch as the results report. |
+| 2026-12-22 | AB#100 | owner | - | Adopted the three suggestions from the results report. |
+| 2026-12-22 | #236 | grayson | Sonnet | Draft PR 237 opened (86ca753), CI and CodeQL green. He noticed that the guide has no path for a finding the owner accepts; question to the owner. |
+| 2026-12-23 | #236 | owner | - | Decided: every reproduced finding is fixed, no matter how small; none can be accepted and left open. Findings accepted earlier that are still open will be fixed in their own PRs. |
+| 2026-12-23 | #236 | grayson | Sonnet | Dispatched: add this decision and the three adopted rules to the review guide, on PR 237. |
+| 2026-12-23 | #236 | grayson | Sonnet | The four rules are in the review guide on PR 237 (6d1e958), CI and CodeQL green. He questioned one plan line; Alfred corrected it. |
+| 2026-12-23 | Backlog | Alfred | Opus | Four epics with 17 stories created as New at the request of the owner: AB#107, AB#112, AB#117, AB#122. None started. |
+| 2026-12-23 | #236 | damian | Sonnet | Review of PR 237 dispatched. |
+| 2026-12-23 | #236 | damian | Sonnet | PR 237 at a67eb20: FAIL, 6 Low, wording only. |
+| 2026-12-23 | #236 | red-hood | Sonnet | PR 237 at a67eb20: changes needed, 7 Low, wording only, 4 the same as those of damian. |
+| 2026-12-23 | #236 | owner | - | Decided: a problem in code the PR does not change gets its own story and PR; dismissed CodeQL alerts may be listed in the risk register in checked wording; the test-first and open-questions rules also go into CLAUDE.md. |
+| 2026-12-23 | #236 | grayson | Sonnet | Fix round 1 on PR 237 done in four passes (f9a179c); CI and CodeQL green. |
+| 2026-12-23 | #236 | damian | Sonnet | PR 237 at f9a179c: all 9 earlier findings fixed, 4 new Low, wording only. |
+| 2026-12-23 | #236 | red-hood | Sonnet | PR 237 at f9a179c: his 7 earlier findings addressed, 5 new Low, wording only, 3 overlap with those of damian. |
+| 2026-12-23 | #236 | owner | - | Older problems go by the code, not the file; the rule covers documents too. |
+| 2026-12-23 | #236 | grayson | Sonnet | Fix round 2 on PR 237 done (56ed9e8); CI and CodeQL green. |
+| 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at 56ed9e8: both PASS. One Low in the PR description, found by damian, corrected with the owner's approval. |
+| 2026-12-23 | #236 | owner (Codex) | codex-cli 0.172.0 | PR 237 at 56ed9e8: completed, 3 leads about documents, all confirmed (2 Medium, 1 Low as rated by Codex). Back to draft; the owner allowed one extra fix round. |
+| 2026-12-23 | #236 | grayson | Sonnet | Extra fix round on PR 237 dispatched. |
+| 2026-12-23 | #236 | grayson | Sonnet | Extra fix round on PR 237 done (b244b83); CI and CodeQL green. |
+| 2026-12-23 | #236 | damian, red-hood | Sonnet | PR 237 at b244b83: the three Codex findings are fixed; 1 new Low each, wording only. |
+| 2026-12-23 | #236 | owner | - | Allowed the exact wording changes for these two Lows on PR 237. |
+| 2026-12-23 | AB#129 | owner | - | Approved the plan to remove the daily limit on Codex reviews; it starts after PR 237 is merged. |
