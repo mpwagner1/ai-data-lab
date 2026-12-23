@@ -386,3 +386,7 @@
 | 2026-12-22 | PR 226, 229 | owner | - | Both merged. |
 | 2026-12-22 | AB#97 | owner | - | CodeQL default setup turned on and required on main. First scan completed. |
 | 2026-12-22 | #232 | grayson | Sonnet | Guide update dispatched: CodeQL is on, first real Codex review has run. |
+| 2026-12-22 | #232 | grayson | Sonnet | Draft PR 233 opened (7a96afd). CI and CodeQL green. |
+| 2026-12-22 | #232 | damian | Sonnet | First review of PR 233 dispatched at 7a96afd. |
+| 2026-12-22 | #232 | damian | Sonnet | PR 233 at 7a96afd: PASS, one Low (outdated line in the plan). Alfred fixes it, with the stage 3 row accepted on PR 226. |
+| 2026-12-22 | #232 | damian, red-hood | Sonnet | PR 233 fix round 1: narrow re-review by damian, then first review by red-hood. Results go in the next log commit. |
