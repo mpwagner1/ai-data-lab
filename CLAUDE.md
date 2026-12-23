@@ -90,7 +90,7 @@ The four stages, who starts each and what is not in place yet: [`docs/REVIEW.md`
 - Dependency and security fixes first list every affected file repo-wide (lock files, requirements files, `pyproject.toml`) in the report; "verified" means each listed file was checked.
 - A finding or reviewer disagreement still open after two rounds goes to Needs Michael.
 - Every review report uses the shared header (STATUS, ROLE, MODEL, HEAD, BASE, GATE, TREE, NOT VERIFIED, NEEDS).
-- Every outside review (Codex or Gemini) is started only by the owner; Codex at most 3 a day.
+- Every outside review (Codex or Gemini) is started only by the owner; Codex has no daily limit in this repo, whatever the court policy says until AB#95.
 - No private repository content goes to an outside model.
 - Outside models get a clean copy without git history, read-only, outside the working checkout (Gemini: the diff only; its script is not built, AB#96).
 - Outside models never get private story text, unfixed finding details, `.env` files, `data/` or `lake/` content, secrets or personal data.

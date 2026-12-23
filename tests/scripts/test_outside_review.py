@@ -1,5 +1,8 @@
-"""The whole run: owner start, daily limit, saving and cleanup. Stand-in codex only."""
+"""The whole run: owner start, results folder, saving and cleanup. Stand-in codex only."""
 
+import builtins
+import errno
+import io
 import json
 import os
 import py_compile
@@ -9,15 +12,14 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from outside_review import Settings, claim_run, default_settings, main
-from outside_review_source import PINNED_FILES, NotRun
+from outside_review import Settings, default_settings, main
+from outside_review_source import PINNED_FILES
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "outside_review.py"
 Make = Callable[..., Settings]
@@ -30,11 +32,6 @@ def results(settings: Settings, pattern: str) -> list[Path]:
 def record(settings: Settings) -> dict[str, Any]:
     [path] = results(settings, "*.json")
     return json.loads(path.read_text())
-
-
-def slots(settings: Settings) -> list[str]:
-    runs = settings.state / "runs"
-    return sorted(path.name for path in runs.iterdir()) if runs.exists() else []
 
 
 def test_completed_run_saves_private_findings_and_prints_only_path(
@@ -58,7 +55,6 @@ def test_completed_run_saves_private_findings_and_prints_only_path(
     assert str(findings) in printed
     assert "SECRET-FINDING-TEXT" not in printed
     assert list(work_parent.iterdir()) == []
-    assert len(slots(settings)) == 1
 
 
 @pytest.mark.parametrize(
@@ -326,7 +322,6 @@ def test_bad_run_is_not_run_and_is_not_retried(
     assert record(settings)["reason"] == reason
     assert results(settings, "*.md") == []
     assert len(codex.calls("exec")) == 1
-    assert len(slots(settings)) == 1
     assert list(work_parent.iterdir()) == []
 
 
@@ -404,51 +399,169 @@ def test_cleanup_after_an_unexpected_error_shows_no_content(
     assert list(work_parent.iterdir()) == []
 
 
-def test_fourth_run_of_a_day_is_refused_before_the_call(
-    make_settings: Make, codex: Any, capsys: pytest.CaptureFixture[str]
+def test_every_review_of_a_day_completes_and_keeps_its_own_files(
+    make_settings: Make, codex: Any
 ) -> None:
+    # One fixed instant, so that all the runs also fall within the same second.
+    instant = datetime(2030, 1, 1, 12, 0).astimezone()
+    settings = make_settings(now=lambda: instant)
+    assert [main(["7"], settings) for _ in range(5)] == [0, 0, 0, 0, 0]
+    assert len(codex.calls("exec")) == 5
+    for pattern in ("*.md", "*.json", "*.events.jsonl", "*.stderr.txt"):
+        assert len(results(settings, pattern)) == 5
+
+
+def test_a_run_counts_nothing(make_settings: Make) -> None:
     settings = make_settings()
-    assert [main(["7"], settings) for _ in range(3)] == [0, 0, 0]
-    capsys.readouterr()
-    assert main(["7"], settings) == 1
-    assert capsys.readouterr().out == "not run: daily limit of 3 runs reached\n"
-    assert len(codex.calls("exec")) == 3
+    assert main(["7"], settings) == 0
+    assert [path.name for path in settings.state.iterdir()] == ["results"]
 
 
-def test_limit_is_per_local_day(make_settings: Make) -> None:
-    first = make_settings(now=lambda: datetime(2030, 1, 1, 23, 59).astimezone())
-    assert [main(["7"], first) for _ in range(4)] == [0, 0, 0, 1]
-    assert main(["7"], make_settings(now=lambda: datetime(2030, 1, 2).astimezone())) == 0
+def test_slots_left_by_the_old_counter_do_not_stop_a_run(make_settings: Make, codex: Any) -> None:
+    settings = make_settings(now=lambda: datetime(2030, 1, 1, 12, 0).astimezone())
+    runs = settings.state / "runs"
+    runs.mkdir(parents=True)
+    for slot in (1, 2, 3):
+        (runs / f"2030-01-01.{slot}").touch()
+    assert main(["7"], settings) == 0
+    assert len(codex.calls("exec")) == 1
 
 
-def test_runs_that_stop_before_the_call_are_not_counted(make_settings: Make, codex: Any) -> None:
+def test_a_run_that_stops_before_the_call_sends_and_records_nothing(
+    make_settings: Make, codex: Any
+) -> None:
     codex.behave(leaks=["control"])
     settings = make_settings()
     assert main(["7"], settings) == 1
-    assert slots(settings) == []
+    assert codex.calls("exec") == []
+    assert results(settings, "*") == []
 
 
-def test_only_three_of_many_simultaneous_claims_succeed(tmp_path: Path) -> None:
-    def claim(_: int) -> bool:
-        try:
-            claim_run(tmp_path, "2030-01-01")
-        except NotRun:
-            return False
-        return True
+def assert_refused_before_the_call(
+    settings: Settings, codex: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The run is "not run" for a stated reason, shows no path and never reaches codex."""
+    code = main(["7"], settings)
+    out = capsys.readouterr().out
+    assert codex.calls("exec") == []
+    assert code == 1
+    assert out.startswith("not run: ")
+    assert not out.startswith("not run: unexpected")
+    assert len(out.splitlines()) == 1
+    assert str(settings.state) not in out
+    assert str(settings.state.resolve()) not in out
 
-    with ThreadPoolExecutor(max_workers=16) as pool:
-        assert sum(pool.map(claim, range(64))) == 3
+
+@pytest.mark.parametrize("in_its_place", ["file", "dangling link"])
+def test_something_else_in_place_of_the_results_folder_refuses(
+    make_settings: Make, codex: Any, capsys: pytest.CaptureFixture[str], in_its_place: str
+) -> None:
+    settings = make_settings()
+    settings.state.mkdir(parents=True)
+    path = settings.state / "results"
+    if in_its_place == "file":
+        path.write_text("MADE-UP-CONTENT")
+    else:
+        path.symlink_to(settings.state / "missing" / "folder")
+    assert_refused_before_the_call(settings, codex, capsys)
+    if in_its_place == "file":
+        assert path.read_text() == "MADE-UP-CONTENT"
 
 
-def test_an_unreadable_counter_refuses(
+def test_a_results_folder_that_cannot_be_made_refuses(
     make_settings: Make, codex: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:
     settings = make_settings()
     settings.state.mkdir(parents=True)
-    (settings.state / "runs").write_text("not a folder")
-    assert main(["7"], settings) == 1
-    assert "the run counter cannot be read or written" in capsys.readouterr().out
-    assert codex.calls("exec") == []
+    settings.state.chmod(0o500)
+    try:
+        assert_refused_before_the_call(settings, codex, capsys)
+    finally:
+        settings.state.chmod(0o700)
+
+
+def refuse_new_files(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
+    """Make writing in the folder fail as on a read-only disk.
+
+    Permissions alone cannot show this: the script may restore the mode of its own folder.
+    """
+    real_open, real_os_open, real_access = builtins.open, os.open, os.access
+
+    def inside(path: object) -> bool:
+        if not isinstance(path, str | os.PathLike):
+            return False
+        target = Path(os.fsdecode(path))
+        return folder in (target, target.parent)
+
+    def fail() -> None:
+        raise OSError(errno.EROFS, "Read-only file system", str(folder))
+
+    def fake_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if inside(file) and set(mode) & set("wax+"):
+            fail()
+        return real_open(file, mode, *args, **kwargs)
+
+    def fake_os_open(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
+        if inside(path) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
+            fail()
+        return real_os_open(path, flags, *args, **kwargs)
+
+    def fake_access(path: Any, mode: int, *args: Any, **kwargs: Any) -> bool:
+        if inside(path) and mode & os.W_OK:
+            return False
+        return real_access(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", fake_open)
+    monkeypatch.setattr(io, "open", fake_open)
+    monkeypatch.setattr(os, "open", fake_os_open)
+    monkeypatch.setattr(os, "access", fake_access)
+
+
+def test_a_results_folder_that_takes_no_new_files_refuses(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = make_settings()
+    folder = settings.state / "results"
+    folder.mkdir(parents=True)
+    refuse_new_files(monkeypatch, folder)
+    assert_refused_before_the_call(settings, codex, capsys)
+    assert list(folder.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("behaviour", "code", "endings"),
+    [
+        ({}, 0, [".events.jsonl", ".json", ".md", ".stderr.txt"]),
+        ({"code": 2}, 1, [".events.jsonl", ".json", ".stderr.txt"]),
+    ],
+    ids=["completed", "not run"],
+)
+def test_the_results_folder_holds_only_the_files_of_the_run(
+    make_settings: Make, codex: Any, behaviour: dict[str, Any], code: int, endings: list[str]
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    assert main(["7"], settings) == code
+    [saved] = results(settings, "*.json")
+    names = sorted(path.name for path in (settings.state / "results").iterdir())
+    assert names == [f"{saved.stem}{ending}" for ending in endings]
+
+
+@pytest.mark.parametrize("code", [0, 2], ids=["completed", "not run"])
+def test_an_open_results_folder_is_made_owner_only(
+    make_settings: Make, codex: Any, code: int
+) -> None:
+    codex.behave(code=code)
+    settings = make_settings()
+    folder = settings.state / "results"
+    folder.mkdir(parents=True)
+    folder.chmod(0o755)
+    main(["7"], settings)
+    assert len(codex.calls("exec")) == 1
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
 
 
 def test_default_state_is_in_the_home_folder_not_the_repository(

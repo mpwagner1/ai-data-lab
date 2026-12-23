@@ -87,7 +87,6 @@ from outside_review_source import (
 
 PR_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
 PLACEHOLDER = re.compile(r"\{\{(HEAD|BASE|MARKER|OMITTED|DIFF)\}\}")
-DAILY_LIMIT = 3
 REVIEW_TIMEOUT = 900
 
 
@@ -165,23 +164,18 @@ def private_folder(path: Path) -> Path:
     return path
 
 
-def _take(slot: Path) -> bool:
-    try:
-        os.close(os.open(slot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-    except FileExistsError:
-        return False
-    return True
+def results_folder(state: Path) -> Path:
+    """Where the results of a run are saved."""
+    return private_folder(state / "results")
 
 
-def claim_run(state: Path, day: str) -> None:
-    """Take one of today's slots. Creating a file that must not exist is safe for two at once."""
+def check_results_folder(state: Path) -> None:
+    """Refuse, before anything is sent, if no file can be created for the result."""
     try:
-        runs = private_folder(state / "runs")
-        if any(_take(runs / f"{day}.{slot}") for slot in range(1, DAILY_LIMIT + 1)):
-            return
+        with tempfile.TemporaryFile(dir=results_folder(state)):
+            pass
     except OSError:
-        raise NotRun("the run counter cannot be read or written") from None
-    raise NotRun(f"daily limit of {DAILY_LIMIT} runs reached")
+        raise NotRun("the results folder cannot be written") from None
 
 
 def write_private(path: Path, data: bytes) -> None:
@@ -204,8 +198,8 @@ def keep_log(source: Path, target: Path) -> None:
 
 
 def save(settings: Settings, pr: PullRequest, outcome: dict, answer: str | None, out: Path) -> Path:
-    """Save the run record and logs, and the findings when the run counts."""
-    folder = private_folder(settings.state / "results")
+    """Save the run record and logs, and the findings when the run completed."""
+    folder = results_folder(settings.state)
     moment = settings.now()
     name = f"pr{pr.number}-{pr.head[:12]}-{moment:%Y%m%dT%H%M%S}-{secrets.token_hex(3)}"
     record = {"pr": pr.number, "head": pr.head, "time": moment.isoformat(), **outcome}
@@ -232,7 +226,7 @@ def build_prompt(template: str, pr: PullRequest, diff: Diff, marker: str) -> str
     return PLACEHOLDER.sub(lambda match: values[match.group(1)], template)
 
 
-def counted_review(
+def recorded_review(
     settings: Settings,
     codex: str,
     pr: PullRequest,
@@ -240,9 +234,9 @@ def counted_review(
     prompt: str,
     marker: str,
 ) -> None:
-    """Count the run, call Codex once, and record the result either way."""
+    """Call Codex once and record the result either way."""
     env = codex_environment(settings.environ)
-    claim_run(settings.state, f"{settings.now():%Y-%m-%d}")
+    check_results_folder(settings.state)
     try:
         answer = review(codex, work / "copy", work / "out", env, prompt, settings.timeout)
         verdict = judge_answer(answer, pr.head, marker)
@@ -256,7 +250,7 @@ def counted_review(
 
 
 def review_in(settings: Settings, source: Source, number: int, work: Path) -> None:
-    """Check everything that needs the temporary folder, then make the counted call."""
+    """Check everything that needs the temporary folder, then call Codex."""
     template = pinned_prompt(source, settings.loaded)
     pr = pull_request(source, number)
     diff = pr_diff(source, pr)
@@ -274,7 +268,7 @@ def review_in(settings: Settings, source: Source, number: int, work: Path) -> No
     prove_sandbox(settings.codex, work / "copy", proof_env, settings.outside)
     marker = secrets.token_hex(16)
     prompt = build_prompt(template, pr, diff, marker)
-    counted_review(settings, settings.codex, pr, work, prompt, marker)
+    recorded_review(settings, settings.codex, pr, work, prompt, marker)
 
 
 def start(argv: list[str], settings: Settings) -> None:

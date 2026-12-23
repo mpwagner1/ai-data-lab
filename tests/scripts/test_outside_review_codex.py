@@ -167,7 +167,7 @@ def test_nothing_is_sent_when_the_proof_fails(
     assert main(["7"], settings) == 1
     assert f"not run: sandbox proof failed: {failed}" in capsys.readouterr().out
     assert codex.calls("exec") == []
-    assert not (settings.state / "runs").exists()
+    assert list((settings.state / "results").glob("*")) == []
     for folder in settings.outside:
         assert [p for p in folder.iterdir() if p.name != "state"] == []
 
@@ -241,7 +241,7 @@ def test_refuses_another_codex_version(
     assert "not run: codex is not version 0.172.0" in out
     assert "re-test the sandbox" in out
     assert [c["argv"] for c in codex.calls()] == [["--version"]]
-    assert not (settings.state / "runs").exists()
+    assert list((settings.state / "results").glob("*")) == []
 
 
 def test_a_failing_version_call_refuses(

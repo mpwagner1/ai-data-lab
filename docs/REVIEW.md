@@ -54,7 +54,8 @@ A second opinion from a model made by another company, on routed PRs only.
   ChatGPT settings in AB#98 stay off (model training and automatic reload; set 2026-12-22); and the
   [keychain check](#keychain-check-settled-2026-12-22) is still current (done with codex-cli
   0.172.0 on macOS 27.3.1; repeated after a Codex update or a major macOS update).
-- At most 3 Codex reviews a day.
+- There is no daily limit in this repo (the owner removed it on 2026-12-23). How many reviews are
+  possible depends on his ChatGPT plan, and a used-up allowance is "not run".
 - It always comes after red-hood and never replaces it.
 - Findings are saved outside the repo.
 
@@ -78,13 +79,12 @@ changed, extra or untracked file (Python's `__pycache__` folders and ignored `.D
 aside); the script and prompt
 equal the ones on `main`; the PR is open and not from a fork; the size limits are met; no changed
 path is a file on one side and a folder on the other; the diff and copied files hold nothing that
-looks like a secret; Codex is the version above; the sandbox proof passes; and fewer than 3 runs
-have started today.
+looks like a secret; Codex is the version above; the sandbox proof passes; and a file can be
+created in the results folder.
 
 The findings, a short run record, Codex's event log and its error output are saved in
 `~/.local/state/ai-data-lab/outside-review/`, readable by the owner only; the script prints paths,
-not content. A run counts towards the 3 from the moment Codex is called, whatever the result. It
-is never retried by the script.
+not content. A run is never retried by the script.
 
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts
@@ -308,5 +308,5 @@ the listed findings and what the fix touched.
 | --- | --- | --- |
 | Gemini script not built | AB#96 | The stage 4 Gemini opinion is unavailable until AB#104 is done and its script is built and merged |
 | Google settings for Gemini are not confirmed: Gemini Apps Activity off; Enable Telemetry and Use AI Credits off in Antigravity | AB#104 | No Gemini opinion runs before they are confirmed |
-| The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline |
+| The agents do not yet use the shared header or this pipeline by default | AB#95 | Do not expect a report or a PR to follow this guide on its own. The court plugin's policy still says Codex is reached through its plugin; until it is updated, the stricter rule applies: no Codex run through the plugin for this pipeline. The policy also still names a limit of three Codex reviews a day; for this repo the owner's decision counts, and the policy follows with AB#95 |
 | The risk register cannot list a dismissed CodeQL alert | AB#128 | A dismissed alert cannot be recorded in `risk-register.toml` yet; until it can, its reason, owner and expiry date are recorded on the private story |
