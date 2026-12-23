@@ -1,7 +1,7 @@
 # Plan: first full review run
 
 Date: 2026-12-22
-Status: Proposed. Waiting for the owner's approval. No code has changed.
+Status: Approved by the owner on 2026-12-22.
 
 ## Goal
 
