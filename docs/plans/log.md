@@ -416,3 +416,7 @@
 | 2026-12-23 | #236 | damian | Sonnet | Review of PR 237 dispatched. |
 | 2026-12-23 | #236 | damian | Sonnet | PR 237 at a67eb20: FAIL, 6 Low, wording only. |
 | 2026-12-23 | #236 | red-hood | Sonnet | PR 237 at a67eb20: changes needed, 7 Low, wording only, 4 the same as those of damian. |
+| 2026-12-23 | #236 | owner | - | Decided: a problem in code the PR does not change gets its own story and PR; dismissed CodeQL alerts may be listed in the risk register in checked wording; the test-first and open-questions rules also go into CLAUDE.md. |
+| 2026-12-23 | #236 | grayson | Sonnet | Fix round 1 on PR 237 done in four passes (f9a179c); CI and CodeQL green. |
+| 2026-12-23 | #236 | damian | Sonnet | PR 237 at f9a179c: all 9 earlier findings fixed, 4 new Low, wording only. |
+| 2026-12-23 | #236 | red-hood | Sonnet | PR 237 at f9a179c: his 7 earlier findings addressed, 5 new Low, wording only, 3 overlap with those of damian. |

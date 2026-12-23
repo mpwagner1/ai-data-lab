@@ -77,7 +77,7 @@ That is 6 different findings: 2 Medium and 4 Low, using the final ratings.
 
 | Stage | Agent time | Result |
 | --- | --- | --- |
-| Failing tests, `drake` | 3.7 min | 17 tests that failed on the reviewed commit; 2 more older Lows |
+| Failing tests, `drake` | 3.7 min | 17 tests that failed on the reviewed commit; 2 more older Lows, 1 fixed in this round and 1 moved to a follow-up story |
 | Fixes, `grayson` | 9.1 min | 5 findings fixed, and 3 older Lows with them (1 noted by `drake` in this round, 2 noted by `grayson` in the first build); 1516 tests passing |
 | `damian` again | 3.8 min | Pass, nothing new |
 | `red-hood` again | 3.4 min | Pass, nothing new |
