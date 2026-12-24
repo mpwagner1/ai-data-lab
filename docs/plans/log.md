@@ -508,3 +508,5 @@
 | 2026-12-24 | #246 | damian | Sonnet | PR 247 at f349c9b: FAIL, Low findings only. |
 | 2026-12-24 | #246 | owner | - | All of damian's findings are fixed in PR 247, not in the cleanup story. |
 | 2026-12-24 | #246 | red-hood | Sonnet | PR 247 at f349c9b: FAIL, Low findings only. |
+| 2026-12-24 | #246 | owner (Codex) | codex-cli 0.172.0 | PR 247 at f349c9b: completed, 5 leads, 2 already known, 3 new. |
+| 2026-12-24 | #246 | drake | Sonnet | Reproduction of the 3 new leads dispatched, outside the repo. |
