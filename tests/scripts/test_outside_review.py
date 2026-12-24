@@ -1021,12 +1021,12 @@ def records(settings: Settings) -> list[dict[str, Any]]:
 class _FullHandle:
     """A file that opened normally and then takes no data."""
 
-    def __init__(self, handle: Any, error: int) -> None:
+    def __init__(self, handle: Any, failure: BaseException) -> None:
         self._handle = handle
-        self._error = error
+        self._failure = failure
 
     def write(self, data: object) -> int:
-        raise OSError(self._error, os.strerror(self._error))
+        raise self._failure
 
     def __enter__(self) -> "_FullHandle":
         return self
@@ -1044,12 +1044,14 @@ def break_disk(
     *,
     only: tuple[str, ...] = EVERY_FILE,
     stage: str = "write",
-    error: int = errno.ENOSPC,
+    error: int | BaseException = errno.ENOSPC,
 ) -> None:
     """Files in `folder` can still be created, but writing them (or flushing them) fails.
 
     `only` limits this to the files with these endings; a `.partial` suffix is ignored.
+    `error` is an error number, or the exception to raise.
     """
+    failure = OSError(error, os.strerror(error)) if isinstance(error, int) else error
     real_open, real_os_open = builtins.open, os.open
     real_write, real_fsync, real_copyfile = os.write, os.fsync, shutil.copyfile
     broken: set[tuple[int, int]] = set()
@@ -1066,14 +1068,14 @@ def break_disk(
         return status.st_dev, status.st_ino
 
     def fail() -> None:
-        raise OSError(error, os.strerror(error))
+        raise failure
 
     def fake_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
         handle = real_open(file, mode, *args, **kwargs)
         writing = bool(set(mode) & set("wax+"))
         if writing and (hit(file) or (isinstance(file, int) and identity(file) in broken)):
             broken.add(identity(handle.fileno()))
-            return _FullHandle(handle, error) if stage == "write" else handle
+            return _FullHandle(handle, failure) if stage == "write" else handle
         return handle
 
     def fake_os_open(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
@@ -1918,3 +1920,99 @@ def test_an_answer_is_kept_when_its_message_cannot_be_printed(
     assert main(["7"], settings) == 1
     [kept] = [path for path in work_parent.rglob("*") if path.is_file()]
     assert kept.read_text() == ANSWER.replace("{head}", repo.head)
+
+
+# A result file that cannot be completed leaves nothing half written behind.
+
+
+def fail_the_save(
+    monkeypatch: pytest.MonkeyPatch, folder: Path, stage: str, failure: BaseException
+) -> None:
+    """Make saving into `folder` fail, either while writing or at the final rename."""
+    if stage == "write":
+        break_disk(monkeypatch, folder, error=failure)
+        return
+    for name in ("replace", "rename", "link"):
+        monkeypatch.setattr(os, name, raising(failure))
+
+
+@pytest.mark.parametrize("before", [{}, {"run.json": b"old"}], ids=["new file", "over a file"])
+@pytest.mark.parametrize(
+    "failure",
+    [OSError(errno.ENOSPC, "disk full"), KeyboardInterrupt()],
+    ids=["disk full", "interrupt"],
+)
+@pytest.mark.parametrize("stage", ["write", "rename"])
+def test_a_failed_save_raises_its_error_and_leaves_no_partial_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+    failure: BaseException,
+    before: dict[str, bytes],
+) -> None:
+    for name, data in before.items():
+        (tmp_path / name).write_bytes(data)
+    fail_the_save(monkeypatch, tmp_path, stage, failure)
+
+    with pytest.raises(type(failure)) as caught:
+        outside_review.write_private(tmp_path / "run.json", b"new")
+
+    monkeypatch.undo()
+    assert caught.value is failure
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize("stage", ["write", "rename"])
+def test_the_save_error_is_raised_when_the_partial_file_cannot_be_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    failure = OSError(errno.ENOSPC, "disk full")
+    tried: list[str] = []
+
+    def refuse(path: Any, *args: Any, **kwargs: Any) -> None:
+        tried.append(Path(os.fsdecode(path)).name)
+        raise PermissionError(errno.EACCES, "cannot remove")
+
+    fail_the_save(monkeypatch, tmp_path, stage, failure)
+    for name in ("unlink", "remove"):
+        monkeypatch.setattr(os, name, refuse)
+
+    with pytest.raises(OSError) as caught:
+        outside_review.write_private(tmp_path / "run.json", b"new")
+
+    assert caught.value is failure
+    assert tried == ["run.json.partial"]
+
+
+def test_guard_a_partial_file_made_by_someone_else_is_left_as_it_was(tmp_path: Path) -> None:
+    other = tmp_path / "run.json.partial"
+    other.write_bytes(b"someone else")
+    other.chmod(0o644)
+
+    with pytest.raises(FileExistsError):
+        outside_review.write_private(tmp_path / "run.json", b"new")
+
+    assert [path.name for path in tmp_path.iterdir()] == [other.name]
+    assert other.read_bytes() == b"someone else"
+    assert stat.S_IMODE(other.stat().st_mode) == 0o644
+
+
+@pytest.mark.parametrize("ending", [".md", ".events.jsonl", ".stderr.txt", ".json"])
+@pytest.mark.parametrize("stage", ["write", "rename"])
+def test_a_run_that_cannot_save_a_result_file_leaves_no_partial_file(
+    make_settings: Make,
+    codex: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+    ending: str,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    if stage == "write":
+        break_results_after_the_call(monkeypatch, settings, (ending,))
+    else:
+        after_the_call(monkeypatch, lambda: interrupt_at_replace(monkeypatch, ending, after=False))
+
+    assert main(["7"], settings) == (1 if stage == "write" else 130)
+
+    assert results(settings, "*.partial") == []
