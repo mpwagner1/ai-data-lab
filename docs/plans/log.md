@@ -510,3 +510,6 @@
 | 2026-12-24 | #246 | red-hood | Sonnet | PR 247 at f349c9b: FAIL, Low findings only. |
 | 2026-12-24 | #246 | owner (Codex) | codex-cli 0.172.0 | PR 247 at f349c9b: completed, 5 leads, 2 already known, 3 new. |
 | 2026-12-24 | #246 | drake | Sonnet | Reproduction of the 3 new leads dispatched, outside the repo. |
+| 2026-12-24 | #246 | owner | - | Rated the finding that Codex called High as Low; the fix may go into PR 247. |
+| 2026-12-24 | #246 | drake | Sonnet | All 3 new leads reproduced, 2 of them also on main; nothing committed. |
+| 2026-12-24 | #246 | red-hood | Sonnet | Rating of the new leads and the fix plan dispatched. |
