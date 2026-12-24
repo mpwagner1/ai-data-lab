@@ -12,7 +12,7 @@ import stat
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 import outside_review
+import outside_review_store
 from outside_review import Settings, default_settings, main
 from outside_review_source import PINNED_FILES
 
@@ -884,7 +885,7 @@ def test_a_link_that_gets_past_the_check_does_not_change_its_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # As if the link were put there just after the check.
-    monkeypatch.setattr(outside_review, "check_result_places", lambda state, root: None)
+    monkeypatch.setattr(outside_review_store, "check_result_places", lambda state, root: None)
     target = tmp_path / "linked"
     target.mkdir()
     target.chmod(0o755)
@@ -1301,7 +1302,7 @@ def test_an_interrupt_while_saving_the_answer_exits_130(
     codex.behave(answer=ANSWER)
 
     def interrupt() -> None:
-        def stop(source: object, target: object) -> None:
+        def stop(source: object, target: object, **folders: object) -> None:
             raise KeyboardInterrupt
 
         monkeypatch.setattr(os, "replace", stop)
@@ -1431,7 +1432,7 @@ def test_a_record_that_appears_after_the_name_was_checked_is_left_alone(
     earlier = stem.with_name(stem.name + ".json")
     earlier.write_text("EARLIER-RECORD")
     # As if the other run made its record just after this one looked.
-    monkeypatch.setattr(os.path, "lexists", lambda path: False)
+    monkeypatch.setattr(outside_review_store.RunRecord, "taken", lambda run, ending: False)
     force_suffixes(monkeypatch, "aaaaaa", "bbbbbb")
     assert main(["7"], settings) == 0
     assert earlier.read_text() == "EARLIER-RECORD"
@@ -1481,8 +1482,8 @@ def test_the_findings_are_saved_first_and_the_record_last(
     saved: list[str] = []
     real = os.replace
 
-    def noting(source: Any, target: Any) -> None:
-        real(source, target)
+    def noting(source: Any, target: Any, **folders: Any) -> None:
+        real(source, target, **folders)
         saved.append(Path(target).name.split(".", 1)[1])
 
     after_the_call(monkeypatch, lambda: monkeypatch.setattr(os, "replace", noting))
@@ -1519,13 +1520,13 @@ def interrupt_at_replace(monkeypatch: pytest.MonkeyPatch, ending: str, *, after:
     real = os.replace
     waiting = [True]
 
-    def interrupted(source: Any, target: Any) -> None:
+    def interrupted(source: Any, target: Any, **folders: Any) -> None:
         if not (waiting and str(target).endswith(ending)):
-            real(source, target)
+            real(source, target, **folders)
             return
         waiting.clear()
         if after:
-            real(source, target)
+            real(source, target, **folders)
         raise KeyboardInterrupt
 
     monkeypatch.setattr(os, "replace", interrupted)
@@ -1898,6 +1899,22 @@ def test_an_answer_that_was_not_checked_is_kept_and_said_so(
     assert "not checked" in out
 
 
+def fail_record_reads(
+    monkeypatch: pytest.MonkeyPatch, folder: Path, error: type[BaseException]
+) -> None:
+    """Make opening a record in `folder` for reading raise."""
+    real = os.open
+
+    def failing(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
+        full = Path(os.fsdecode(named(path, kwargs.get("dir_fd"), folder)))
+        reading = not flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT)
+        if reading and full.parent == folder and full.suffix == ".json":
+            raise error
+        return real(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", failing)
+
+
 @pytest.mark.parametrize("error", [KeyboardInterrupt, OSError], ids=["interrupt", "os error"])
 def test_a_record_that_cannot_be_read_back_still_gives_a_message(
     make_settings: Make,
@@ -1909,7 +1926,7 @@ def test_a_record_that_cannot_be_read_back_still_gives_a_message(
     codex.behave(code=1, stderr="You hit your usage limit.")
     settings = make_settings()
     folder = settings.state / "results"
-    after_the_call(monkeypatch, lambda: fail_in(monkeypatch, Path, "read_bytes", error, folder))
+    after_the_call(monkeypatch, lambda: fail_record_reads(monkeypatch, folder, error))
     assert main(["7"], settings) == 1
     line = not_run_line(capsys.readouterr().out)
     assert line.startswith("not run: usage limit; codex was called")
@@ -1938,6 +1955,14 @@ def test_an_answer_is_kept_when_its_message_cannot_be_printed(
 # A result file that cannot be completed leaves nothing half written behind.
 
 
+@pytest.fixture
+def held(tmp_path: Path) -> Iterator[int]:
+    """The test's folder, opened before a test replaces any os call."""
+    folder = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    yield folder
+    os.close(folder)
+
+
 def fail_the_save(
     monkeypatch: pytest.MonkeyPatch, folder: Path, stage: str, failure: BaseException
 ) -> None:
@@ -1962,13 +1987,14 @@ def test_a_failed_save_raises_its_error_and_leaves_no_partial_file(
     stage: str,
     failure: BaseException,
     before: dict[str, bytes],
+    held: int,
 ) -> None:
     for name, data in before.items():
         (tmp_path / name).write_bytes(data)
     fail_the_save(monkeypatch, tmp_path, stage, failure)
 
     with pytest.raises(type(failure)) as caught:
-        outside_review.write_private(tmp_path / "run.json", b"new")
+        outside_review_store.write_private("run.json", b"new", held)
 
     monkeypatch.undo()
     assert caught.value is failure
@@ -1977,7 +2003,7 @@ def test_a_failed_save_raises_its_error_and_leaves_no_partial_file(
 
 @pytest.mark.parametrize("stage", ["write", "rename"])
 def test_the_save_error_is_raised_when_the_partial_file_cannot_be_removed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str, held: int
 ) -> None:
     failure = OSError(errno.ENOSPC, "disk full")
     tried: list[str] = []
@@ -1991,7 +2017,7 @@ def test_the_save_error_is_raised_when_the_partial_file_cannot_be_removed(
         monkeypatch.setattr(os, name, refuse)
 
     with pytest.raises(OSError) as caught:
-        outside_review.write_private(tmp_path / "run.json", b"new")
+        outside_review_store.write_private("run.json", b"new", held)
 
     assert caught.value is failure
     [name] = tried
@@ -2009,36 +2035,36 @@ def assert_left_as_it_was(path: Path) -> None:
     assert stat.S_IMODE(path.stat().st_mode) == 0o644
 
 
-def test_a_save_leaves_another_partial_file_as_it_was(tmp_path: Path) -> None:
+def test_a_save_leaves_another_partial_file_as_it_was(tmp_path: Path, held: int) -> None:
     other = someone_elses_file(tmp_path / "run.json.partial")
 
-    outside_review.write_private(tmp_path / "run.json", b"new")
+    outside_review_store.write_private("run.json", b"new", held)
 
     assert (tmp_path / "run.json").read_bytes() == b"new"
     assert_left_as_it_was(other)
 
 
 def test_a_save_whose_partial_name_is_taken_leaves_that_file_as_it_was(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: int
 ) -> None:
-    monkeypatch.setattr(outside_review.secrets, "token_hex", lambda size: "ab" * size)
+    monkeypatch.setattr(outside_review_store.secrets, "token_hex", lambda size: "ab" * size)
     other = someone_elses_file(tmp_path / f"run.json.{'ab' * 8}.partial")
 
     with pytest.raises(FileExistsError):
-        outside_review.write_private(tmp_path / "run.json", b"new")
+        outside_review_store.write_private("run.json", b"new", held)
 
     assert [path.name for path in tmp_path.iterdir()] == [other.name]
     assert_left_as_it_was(other)
 
 
 def test_cleanup_does_not_remove_a_partial_file_it_did_not_create(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: int
 ) -> None:
     other = tmp_path / "run.json.partial"
     real = os.replace
 
-    def renamed_then_interrupted(source: Any, target: Any) -> None:
-        real(source, target)
+    def renamed_then_interrupted(source: Any, target: Any, **folders: Any) -> None:
+        real(source, target, **folders)
         # Someone else makes this file, and the interrupt lands before the save returns.
         someone_elses_file(other)
         raise KeyboardInterrupt
@@ -2046,14 +2072,14 @@ def test_cleanup_does_not_remove_a_partial_file_it_did_not_create(
     monkeypatch.setattr(os, "replace", renamed_then_interrupted)
 
     with pytest.raises(KeyboardInterrupt):
-        outside_review.write_private(tmp_path / "run.json", b"new")
+        outside_review_store.write_private("run.json", b"new", held)
 
     assert other.exists()
     assert_left_as_it_was(other)
 
 
 def test_an_interrupt_just_after_the_partial_file_is_created_leaves_none(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: int
 ) -> None:
     real = os.open
 
@@ -2065,22 +2091,22 @@ def test_an_interrupt_just_after_the_partial_file_is_created_leaves_none(
     monkeypatch.setattr(os, "open", created_then_interrupted)
 
     with pytest.raises(KeyboardInterrupt):
-        outside_review.write_private(tmp_path / "run.json", b"new")
+        outside_review_store.write_private("run.json", b"new", held)
 
     assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("ending", [".md", ".events.jsonl", ".stderr.txt", ".json"])
 def test_guard_a_write_failure_for_one_ending_stops_before_the_rename(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ending: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ending: str, held: int
 ) -> None:
     # The stand-in disk also fails at the rename, so this shows the failure came at the write.
     break_disk(monkeypatch, tmp_path, only=(ending,))
     renamed: list[Any] = []
-    monkeypatch.setattr(os, "replace", lambda source, target: renamed.append(target))
+    monkeypatch.setattr(os, "replace", lambda source, target, **folders: renamed.append(target))
 
     with pytest.raises(OSError):
-        outside_review.write_private(tmp_path / f"run{ending}", b"new")
+        outside_review_store.write_private(f"run{ending}", b"new", held)
 
     assert renamed == []
 
@@ -2470,3 +2496,40 @@ def test_a_record_planted_behind_a_link_is_not_believed(
     out = capsys.readouterr().out
     assert len(swapped) == 1  # The swap did happen.
     assert claim not in out
+
+
+def test_a_failed_call_names_no_record_path_once_the_results_folder_is_replaced(
+    make_settings: Make,
+    codex: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(code=1)
+    settings = make_settings()
+    target = a_target(tmp_path)
+    after_the_call(monkeypatch, lambda: replace_results(settings, target))
+
+    assert main(["7"], settings) == 1
+
+    line = not_run_line(capsys.readouterr().out)
+    assert "record=" not in line
+    assert "no longer in place" in line
+
+
+def test_an_interrupt_in_the_folder_check_still_reports_that_codex_was_called(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(code=1)
+    interrupted = raising(KeyboardInterrupt())
+    after_the_call(
+        monkeypatch,
+        lambda: monkeypatch.setattr(outside_review_store, "check_result_places", interrupted),
+    )
+
+    assert main(["7"], make_settings()) == 130
+
+    assert "called" in words(not_run_line(capsys.readouterr().out))

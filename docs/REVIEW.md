@@ -102,15 +102,18 @@ Each run's files share a name that no other run has. Just before Codex is called
 written there with the result "sent" and flushed to disk. The two folders are checked again around
 that write: if one then leads into the checkout, `results` is a link, or `results` was replaced
 while the record was written, the run is "not run" and nothing is sent. The findings and logs are
-saved after the call, and the final record replaces "sent" last. "completed" is written only after
-the other files were saved, and only the "sent" record is flushed to disk. A record that still says
-"sent" belongs to a run that is still going, or whose result was never recorded.
+saved after the call, and the final record replaces "sent" last. They go into the folder that holds
+the "sent" record, and only while the `results` path still leads to it, outside the checkout;
+otherwise the result counts as not saved. "completed" is written only after the other files were
+saved, and only the "sent" record is flushed to disk. A record that still says "sent" belongs to a
+run that is still going, or whose result was never recorded.
 
 If Codex answered but the answer could not be checked or its result could not be saved, the script
 says that Codex was called and prints where the answer is: a temporary folder, from which it then
 removes everything else as far as it can. That folder can be cleared, so move the answer elsewhere.
 If the run failed after the call, the "not run" line also says that Codex was called and names the
-record. A work folder that could not be removed is printed too.
+record, or says that the `results` folder is no longer in place. A work folder that could not be
+removed is printed too.
 
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts
