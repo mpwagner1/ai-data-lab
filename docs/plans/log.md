@@ -478,3 +478,11 @@
 | 2026-12-23 | #242 | owner | - | Rated the two findings that Codex called High as Low; the fix may go into PR 243. |
 | 2026-12-23 | #242 | drake | Sonnet | Fix round 1: 4 failing cases and 1 stricter test, local only. |
 | 2026-12-23 | #242 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
+| 2026-12-23 | #242 | grayson | Sonnet | Fix round 1 pushed (36e2434); 1614 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #242 | damian | Sonnet | PR 243 at 36e2434: PASS, 5 leftover candidates. |
+| 2026-12-23 | #242 | red-hood | Sonnet | PR 243 at 36e2434: PASS, 6 leftover candidates. |
+| 2026-12-23 | #242 | damian | Sonnet | Agreed on the last leftover candidate; PASS stands. |
+| 2026-12-23 | #242 | owner | - | PR 243 merged; AB#130 closed. |
+| 2026-12-23 | #244 | owner | - | Started AB#131 (half-written file left behind, Low). |
+| 2026-12-23 | #244 | drake | Sonnet | 18 failing test cases and 1 guard written (0318622), local only. |
+| 2026-12-23 | #244 | grayson | Sonnet | Build dispatched: fix and tests in one draft PR. |
