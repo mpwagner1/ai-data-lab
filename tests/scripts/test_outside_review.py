@@ -2104,3 +2104,369 @@ def test_a_run_that_cannot_save_a_result_file_leaves_no_partial_file(
     assert main(["7"], settings) == (1 if stage == "write" else 130)
 
     assert results(settings, "*.partial") == []
+
+
+# The results folder is replaced after the "sent" record was made. The answer may end up saved
+# in the folder that was moved, or kept in the temporary folder: either way it is named truly.
+
+
+def replace_results(
+    settings: Settings, target: Path | None, moved: Path | None = None
+) -> tuple[Path, Path]:
+    """Move the results folder away; put a link to `target`, or else a folder, in its place."""
+    folder = settings.state / "results"
+    moved = moved or settings.state / "moved"
+    folder.rename(moved)
+    if target is None:
+        folder.mkdir()
+        folder.chmod(0o755)
+    else:
+        folder.symlink_to(target)
+    return folder, moved
+
+
+def at_the_save_of(
+    monkeypatch: pytest.MonkeyPatch,
+    ending: str,
+    then: Callable[[], None],
+    *,
+    after: bool = False,
+    failure: BaseException | None = None,
+) -> None:
+    """Run `then` once, as the file with this ending gets its final name.
+
+    Only the last part of the name is matched, so calls relative to a descriptor match too.
+    """
+    waiting = [True]
+
+    def wrap(real: Callable[..., None]) -> Callable[..., None]:
+        def fake(source: Any, target: Any, *args: Any, **kwargs: Any) -> None:
+            if not (waiting and os.fsdecode(target).endswith(ending)):
+                real(source, target, *args, **kwargs)
+                return
+            waiting.clear()
+            if after:
+                real(source, target, *args, **kwargs)
+            then()
+            if failure is not None:
+                raise failure
+            if not after:
+                real(source, target, *args, **kwargs)
+
+        return fake
+
+    for name in ("replace", "rename", "link"):
+        monkeypatch.setattr(os, name, wrap(getattr(os, name)))
+
+
+def at_the_moment(monkeypatch: pytest.MonkeyPatch, moment: str, then: Callable[[], None]) -> None:
+    if moment == "during the call":
+        after_the_call(monkeypatch, then)
+        return
+    ending = {"findings": ".md", "event log": ".events.jsonl", "error output": ".stderr.txt"}
+    at_the_save_of(monkeypatch, ending[moment.removeprefix("after the ")], then, after=True)
+
+
+def a_target(parent: Path) -> Path:
+    """A folder that a link can lead to, with a file and a mode that must both stay."""
+    target = parent / "linked"
+    target.mkdir()
+    (target / "file").write_text("keep")
+    target.chmod(0o755)
+    return target
+
+
+def assert_answer_truly_named(out: str, code: int, repo: Any, *not_in: Path) -> None:
+    """A named file holds the answer, owner-only, in neither the checkout nor `not_in`."""
+    assert "SECRET-FINDING-TEXT" not in out
+    assert "not run" not in words(out)
+    kept = [
+        path
+        for path in holding(out, ANSWER.replace("{head}", repo.head))
+        if not any(path.resolve().is_relative_to(f.resolve()) for f in (repo.root, *not_in))
+    ]
+    assert kept, f"no named path holds the answer: {out!r}"
+    assert stat.S_IMODE(kept[0].stat().st_mode) == 0o600
+    # Success is only claimed by the line that says so.
+    assert code != 0 or "result=completed" in out
+
+
+MOMENTS = ["during the call", "after the findings", "after the event log", "after the error output"]
+
+
+@pytest.mark.parametrize("moment", MOMENTS)
+@pytest.mark.parametrize("where", ["into the checkout", "elsewhere"])
+def test_a_link_put_at_the_results_folder_gets_nothing_and_the_answer_is_named(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    where: str,
+    moment: str,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    target = a_target(repo.root if where == "into the checkout" else tmp_path)
+    before = everything_in(target)
+    swapped: list[Path] = []
+    at_the_moment(monkeypatch, moment, lambda: swapped.append(replace_results(settings, target)[0]))
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert [folder.is_symlink() for folder in swapped] == [True]  # The swap did happen.
+    assert everything_in(target) == before
+    assert_answer_truly_named(out, code, repo, target)
+
+
+def test_a_state_folder_link_put_in_place_during_the_call_gets_nothing(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    target = repo.root / "linked"
+    (target / "results").mkdir(parents=True)
+    (target / "results").chmod(0o755)
+    before = everything_in(target)
+
+    def replace_state() -> None:
+        settings.state.rename(tmp_path / "moved_state")
+        settings.state.symlink_to(target)
+
+    after_the_call(monkeypatch, replace_state)
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert settings.state.is_symlink()  # The swap did happen.
+    assert everything_in(target) == before
+    assert_answer_truly_named(out, code, repo, target)
+
+
+@pytest.mark.parametrize(
+    "moment", ["after the findings", "after the event log", "after the error output"]
+)
+def test_a_plain_folder_put_in_place_between_saves_still_names_the_answer(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    moment: str,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    swapped: list[Path] = []
+    at_the_moment(monkeypatch, moment, lambda: swapped.append(replace_results(settings, None)[1]))
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert [moved.is_dir() for moved in swapped] == [True]  # The swap did happen.
+    assert_answer_truly_named(out, code, repo)
+
+
+def test_guard_a_plain_folder_put_in_place_during_the_call_still_names_the_answer(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    swapped: list[Path] = []
+    after_the_call(monkeypatch, lambda: swapped.append(replace_results(settings, None)[1]))
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert [moved.is_dir() for moved in swapped] == [True]  # The swap did happen.
+    assert_answer_truly_named(out, code, repo)
+
+
+def assert_only_the_sent_record(folder: Path) -> None:
+    [saved] = folder.iterdir()
+    assert saved.suffix == ".json"
+    assert json.loads(saved.read_text())["result"] == "sent"
+
+
+def test_guard_nothing_is_added_to_a_results_folder_moved_into_the_checkout(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    moved = repo.root / "moved"
+    after_the_call(monkeypatch, lambda: replace_results(settings, None, moved))
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert_only_the_sent_record(moved)
+    assert_answer_truly_named(out, code, repo)
+
+
+def test_a_results_folder_moved_into_the_checkout_and_linked_elsewhere_gets_nothing(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    moved = repo.root / "moved"
+    target = a_target(tmp_path)
+    before = everything_in(target)
+    after_the_call(monkeypatch, lambda: replace_results(settings, target, moved))
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert everything_in(target) == before
+    assert_only_the_sent_record(moved)
+    assert_answer_truly_named(out, code, repo, target)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [None, OSError(errno.ENOSPC, "disk full"), KeyboardInterrupt()],
+    ids=["no other fault", "disk full", "interrupt"],
+)
+@pytest.mark.parametrize("ending", [".md", ".events.jsonl", ".stderr.txt", ".json"])
+def test_a_link_put_in_place_in_the_middle_of_a_save_leaves_no_partial_file(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    ending: str,
+    failure: BaseException | None,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    target = a_target(tmp_path)
+    before = everything_in(target)
+    swapped: list[Path] = []
+
+    def swap() -> None:
+        swapped.append(replace_results(settings, target)[1])
+
+    after_the_call(monkeypatch, lambda: at_the_save_of(monkeypatch, ending, swap, failure=failure))
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    [moved] = swapped  # The swap did happen.
+    assert list(moved.glob("*.partial")) == []
+    assert everything_in(target) == before
+    assert_answer_truly_named(out, code, repo, target)
+
+
+@pytest.mark.parametrize("where", ["into the checkout", "elsewhere"])
+def test_a_failed_call_writes_nothing_to_a_link_put_at_the_results_folder(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    where: str,
+) -> None:
+    codex.behave(code=1, stderr="You hit your usage limit.")
+    settings = make_settings()
+    target = a_target(repo.root if where == "into the checkout" else tmp_path)
+    before = everything_in(target)
+    swapped: list[Path] = []
+    after_the_call(monkeypatch, lambda: swapped.append(replace_results(settings, target)[0]))
+
+    assert main(["7"], settings) == 1
+
+    out = capsys.readouterr().out
+    assert [folder.is_symlink() for folder in swapped] == [True]  # The swap did happen.
+    assert everything_in(target) == before
+    line = not_run_line(out)
+    assert line.startswith("not run: usage limit")
+    assert "called" in words(line)
+
+
+def test_a_failed_call_leaves_no_partial_file_in_the_moved_folder(
+    make_settings: Make,
+    codex: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(code=1, stderr="You hit your usage limit.")
+    settings = make_settings()
+    target = a_target(tmp_path)
+    before = everything_in(target)
+    swapped: list[Path] = []
+
+    def swap() -> None:
+        swapped.append(replace_results(settings, target)[1])
+
+    after_the_call(monkeypatch, lambda: at_the_save_of(monkeypatch, ".json", swap))
+
+    assert main(["7"], settings) == 1
+
+    [moved] = swapped  # The swap did happen.
+    assert list(moved.glob("*.partial")) == []
+    assert everything_in(target) == before
+    assert not_run_line(capsys.readouterr().out).startswith("not run: usage limit")
+
+
+@pytest.mark.parametrize(
+    ("behaviour", "planted", "ending", "claim"),
+    [
+        ({"answer": ANSWER}, "completed", ".md", "result=completed"),
+        ({"code": 1}, "not_run", ".json", "see the record"),
+    ],
+    ids=["answer", "failed call"],
+)
+def test_a_record_planted_behind_a_link_is_not_believed(
+    make_settings: Make,
+    codex: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: dict[str, Any],
+    planted: str,
+    ending: str,
+    claim: str,
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    target = a_target(tmp_path)
+    swapped: list[Path] = []
+
+    def swap_and_plant() -> None:
+        [sent] = results(settings, "*.json")
+        replace_results(settings, target)
+        (target / sent.name).write_text(json.dumps({"result": planted}))
+        swapped.append(target / sent.name)
+
+    failure = OSError(errno.ENOSPC, "disk full")
+    after_the_call(
+        monkeypatch,
+        lambda: at_the_save_of(monkeypatch, ending, swap_and_plant, failure=failure),
+    )
+
+    assert main(["7"], settings) == 1
+
+    out = capsys.readouterr().out
+    assert len(swapped) == 1  # The swap did happen.
+    assert claim not in out
