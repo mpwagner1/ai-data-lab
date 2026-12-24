@@ -1059,7 +1059,8 @@ def break_disk(
 ) -> None:
     """Files in `folder` can still be created, but writing them (or flushing or closing) fails.
 
-    `only` limits this to the files with these endings; a `.partial` suffix is ignored.
+    `only` limits this to the files with these endings; what a partial file adds to the name,
+    with or without a random part, is ignored.
     `error` is an error number, or the exception to raise.
     """
     failure = OSError(error, os.strerror(error)) if isinstance(error, int) else error
@@ -1071,7 +1072,7 @@ def break_disk(
         if not isinstance(path, str | os.PathLike):
             return False
         target = Path(os.fsdecode(path))
-        name = target.name.removesuffix(".partial")
+        name = re.sub(r"(\.[0-9a-f]{16})?\.partial$", "", target.name)
         return target.parent == folder and (not only or name.endswith(only))
 
     def identity(descriptor: int) -> tuple[int, int]:
@@ -1993,20 +1994,95 @@ def test_the_save_error_is_raised_when_the_partial_file_cannot_be_removed(
         outside_review.write_private(tmp_path / "run.json", b"new")
 
     assert caught.value is failure
-    assert tried == ["run.json.partial"]
+    [name] = tried
+    assert re.fullmatch(r"run\.json\.[0-9a-f]{16}\.partial", name)
 
 
-def test_guard_a_partial_file_made_by_someone_else_is_left_as_it_was(tmp_path: Path) -> None:
-    other = tmp_path / "run.json.partial"
-    other.write_bytes(b"someone else")
-    other.chmod(0o644)
+def someone_elses_file(path: Path) -> Path:
+    path.write_bytes(b"someone else")
+    path.chmod(0o644)
+    return path
+
+
+def assert_left_as_it_was(path: Path) -> None:
+    assert path.read_bytes() == b"someone else"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644
+
+
+def test_a_save_leaves_another_partial_file_as_it_was(tmp_path: Path) -> None:
+    other = someone_elses_file(tmp_path / "run.json.partial")
+
+    outside_review.write_private(tmp_path / "run.json", b"new")
+
+    assert (tmp_path / "run.json").read_bytes() == b"new"
+    assert_left_as_it_was(other)
+
+
+def test_a_save_whose_partial_name_is_taken_leaves_that_file_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(outside_review.secrets, "token_hex", lambda size: "ab" * size)
+    other = someone_elses_file(tmp_path / f"run.json.{'ab' * 8}.partial")
 
     with pytest.raises(FileExistsError):
         outside_review.write_private(tmp_path / "run.json", b"new")
 
     assert [path.name for path in tmp_path.iterdir()] == [other.name]
-    assert other.read_bytes() == b"someone else"
-    assert stat.S_IMODE(other.stat().st_mode) == 0o644
+    assert_left_as_it_was(other)
+
+
+def test_cleanup_does_not_remove_a_partial_file_it_did_not_create(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = tmp_path / "run.json.partial"
+    real = os.replace
+
+    def renamed_then_interrupted(source: Any, target: Any) -> None:
+        real(source, target)
+        # Someone else makes this file, and the interrupt lands before the save returns.
+        someone_elses_file(other)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "replace", renamed_then_interrupted)
+
+    with pytest.raises(KeyboardInterrupt):
+        outside_review.write_private(tmp_path / "run.json", b"new")
+
+    assert other.exists()
+    assert_left_as_it_was(other)
+
+
+def test_an_interrupt_just_after_the_partial_file_is_created_leaves_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = os.open
+
+    def created_then_interrupted(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
+        os.close(real(path, flags, *args, **kwargs))
+        monkeypatch.setattr(os, "open", real)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os, "open", created_then_interrupted)
+
+    with pytest.raises(KeyboardInterrupt):
+        outside_review.write_private(tmp_path / "run.json", b"new")
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("ending", [".md", ".events.jsonl", ".stderr.txt", ".json"])
+def test_guard_a_write_failure_for_one_ending_stops_before_the_rename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ending: str
+) -> None:
+    # The stand-in disk also fails at the rename, so this shows the failure came at the write.
+    break_disk(monkeypatch, tmp_path, only=(ending,))
+    renamed: list[Any] = []
+    monkeypatch.setattr(os, "replace", lambda source, target: renamed.append(target))
+
+    with pytest.raises(OSError):
+        outside_review.write_private(tmp_path / f"run{ending}", b"new")
+
+    assert renamed == []
 
 
 @pytest.mark.parametrize("ending", [".md", ".events.jsonl", ".stderr.txt", ".json"])
