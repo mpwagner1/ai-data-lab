@@ -1038,6 +1038,17 @@ class _FullHandle:
         return getattr(self._handle, name)
 
 
+class _UnclosableHandle(_FullHandle):
+    """A file that takes the data and then fails when it is closed."""
+
+    def write(self, data: object) -> int:
+        return self._handle.write(data)
+
+    def __exit__(self, *args: object) -> None:
+        super().__exit__(*args)
+        raise self._failure
+
+
 def break_disk(
     monkeypatch: pytest.MonkeyPatch,
     folder: Path,
@@ -1046,7 +1057,7 @@ def break_disk(
     stage: str = "write",
     error: int | BaseException = errno.ENOSPC,
 ) -> None:
-    """Files in `folder` can still be created, but writing them (or flushing them) fails.
+    """Files in `folder` can still be created, but writing them (or flushing or closing) fails.
 
     `only` limits this to the files with these endings; a `.partial` suffix is ignored.
     `error` is an error number, or the exception to raise.
@@ -1075,7 +1086,8 @@ def break_disk(
         writing = bool(set(mode) & set("wax+"))
         if writing and (hit(file) or (isinstance(file, int) and identity(file) in broken)):
             broken.add(identity(handle.fileno()))
-            return _FullHandle(handle, failure) if stage == "write" else handle
+            broken_handle = {"write": _FullHandle, "close": _UnclosableHandle}.get(stage)
+            return broken_handle(handle, failure) if broken_handle else handle
         return handle
 
     def fake_os_open(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
@@ -1928,9 +1940,9 @@ def test_an_answer_is_kept_when_its_message_cannot_be_printed(
 def fail_the_save(
     monkeypatch: pytest.MonkeyPatch, folder: Path, stage: str, failure: BaseException
 ) -> None:
-    """Make saving into `folder` fail, either while writing or at the final rename."""
-    if stage == "write":
-        break_disk(monkeypatch, folder, error=failure)
+    """Make saving into `folder` fail: while writing, at the close or at the final rename."""
+    if stage in ("write", "close"):
+        break_disk(monkeypatch, folder, stage=stage, error=failure)
         return
     for name in ("replace", "rename", "link"):
         monkeypatch.setattr(os, name, raising(failure))
@@ -1942,7 +1954,7 @@ def fail_the_save(
     [OSError(errno.ENOSPC, "disk full"), KeyboardInterrupt()],
     ids=["disk full", "interrupt"],
 )
-@pytest.mark.parametrize("stage", ["write", "rename"])
+@pytest.mark.parametrize("stage", ["write", "close", "rename"])
 def test_a_failed_save_raises_its_error_and_leaves_no_partial_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
