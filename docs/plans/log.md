@@ -478,3 +478,21 @@
 | 2026-12-23 | #242 | owner | - | Rated the two findings that Codex called High as Low; the fix may go into PR 243. |
 | 2026-12-23 | #242 | drake | Sonnet | Fix round 1: 4 failing cases and 1 stricter test, local only. |
 | 2026-12-23 | #242 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
+| 2026-12-23 | #242 | grayson | Sonnet | Fix round 1 pushed (36e2434); 1614 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #242 | damian | Sonnet | PR 243 at 36e2434: PASS, 5 leftover candidates. |
+| 2026-12-23 | #242 | red-hood | Sonnet | PR 243 at 36e2434: PASS, 6 leftover candidates. |
+| 2026-12-23 | #242 | damian | Sonnet | Agreed on the last leftover candidate; PASS stands. |
+| 2026-12-23 | #242 | owner | - | PR 243 merged; AB#130 closed. |
+| 2026-12-23 | #244 | owner | - | Started AB#131 (half-written file left behind, Low). |
+| 2026-12-23 | #244 | drake | Sonnet | 18 failing test cases and 1 guard written (0318622), local only. |
+| 2026-12-23 | #244 | grayson | Sonnet | Build dispatched: fix and tests in one draft PR. |
+| 2026-12-23 | #244 | grayson | Sonnet | Draft PR 245 opened (6845616); 1633 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #244 | damian | Sonnet | PR 245 at 6845616: PASS, 2 Low points. |
+| 2026-12-23 | #244 | owner | - | Both of damian's points are fixed in PR 245, not in the cleanup story. |
+| 2026-12-23 | #244 | red-hood | Sonnet | PR 245 at 6845616: PASS, confirmed both points, no security finding. |
+| 2026-12-24 | #244 | owner (Codex) | codex-cli 0.172.0 | PR 245 at 6845616: completed, 2 leads. |
+| 2026-12-24 | #244 | drake | Sonnet | Both leads reproduced; test for a failed close added, local only. |
+| 2026-12-24 | #244 | red-hood | Sonnet | Rated the leads: Low, not security findings; one must be fixed in PR 245. |
+| 2026-12-24 | #244 | damian | Sonnet | Rated the leads independently: same result, plus 2 corrections to the planned fix. |
+| 2026-12-24 | #244 | drake | Sonnet | Fix round 1: 6 failing test cases, helper corrected (829d03b), local only. |
+| 2026-12-24 | #244 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
