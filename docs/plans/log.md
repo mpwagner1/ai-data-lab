@@ -504,3 +504,7 @@
 | 2026-12-24 | #246 | drake | Sonnet | Failing tests dispatched, local only. |
 | 2026-12-24 | #246 | drake | Sonnet | 30 failing test cases and 2 guards written (fbc6305), local only. |
 | 2026-12-24 | #246 | grayson | Sonnet | Build dispatched: fix and tests in one draft PR. |
+| 2026-12-24 | #246 | grayson | Sonnet | Draft PR 247 opened (f349c9b); 1678 tests pass, CI and CodeQL green. |
+| 2026-12-24 | #246 | damian | Sonnet | PR 247 at f349c9b: FAIL, Low findings only. |
+| 2026-12-24 | #246 | owner | - | All of damian's findings are fixed in PR 247, not in the cleanup story. |
+| 2026-12-24 | #246 | red-hood | Sonnet | PR 247 at f349c9b: FAIL, Low findings only. |
