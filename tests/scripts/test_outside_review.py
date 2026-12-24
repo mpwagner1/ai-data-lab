@@ -156,7 +156,9 @@ def test_a_file_beside_the_script_never_runs(tmp_path: Path, name: str) -> None:
     assert not (tmp_path / "ran").exists()
 
 
-@pytest.mark.parametrize("name", ["outside_review_source", "outside_review_codex"])
+@pytest.mark.parametrize(
+    "name", ["outside_review_source", "outside_review_codex", "outside_review_store"]
+)
 def test_a_planted_cache_file_never_runs(tmp_path: Path, name: str) -> None:
     scripts = script_copy(tmp_path)
     source = tmp_path / "planted.py"
@@ -499,6 +501,411 @@ def test_a_results_folder_that_cannot_be_made_refuses(
         settings.state.chmod(0o700)
 
 
+def note_folder_changes(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """Note every folder made and permission changed by this process from here on."""
+    seen: list[tuple[str, str]] = []
+    for name in ("mkdir", "chmod"):
+        real = getattr(os, name)
+
+        def noting(
+            path: Any, *args: Any, _name: str = name, _real: Any = real, **kwargs: Any
+        ) -> None:
+            _real(path, *args, **kwargs)
+            seen.append((_name, str(path)))
+
+        monkeypatch.setattr(os, name, noting)
+    return seen
+
+
+def folder_state(folder: Path) -> tuple[int, dict[str, bytes]]:
+    """The folder's mode and everything in it."""
+    held = {p.name: p.read_bytes() for p in folder.iterdir()}
+    return stat.S_IMODE(folder.stat().st_mode), held
+
+
+@pytest.mark.parametrize("where", ["into the checkout", "elsewhere"])
+def test_a_results_folder_that_is_a_link_refuses_and_changes_nothing(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    where: str,
+) -> None:
+    settings = make_settings()
+    target = (repo.root if where == "into the checkout" else tmp_path) / "linked"
+    target.mkdir()
+    (target / "file").write_text("keep")
+    target.chmod(0o755)
+    settings.state.mkdir(parents=True)
+    (settings.state / "results").symlink_to(target)
+    before = folder_state(target)
+    changes = note_folder_changes(monkeypatch)
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert folder_state(target) == before
+    assert codex.calls("exec") == []
+    assert code == 1
+    assert out.startswith("not run: ")
+    assert not out.startswith("not run: unexpected")
+    assert len(out.splitlines()) == 1
+    for path in (settings.state, settings.state.resolve(), target, target.resolve()):
+        assert str(path) not in out
+    assert changes == []
+    assert list(work_parent.iterdir()) == []
+
+
+def test_a_dangling_results_link_into_the_checkout_refuses_before_any_folder_is_made(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = make_settings()
+    settings.state.mkdir(parents=True)
+    (settings.state / "results").symlink_to(repo.root / "missing")
+    changes = note_folder_changes(monkeypatch)
+    assert_refused_before_the_call(settings, codex, capsys)
+    assert not (repo.root / "missing").exists()
+    assert changes == []
+
+
+def test_a_results_folder_that_is_the_checkout_itself_refuses_and_changes_nothing(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The only way, without a link, for the results folder to lie inside the repository while
+    # the state folder does not: the checkout is the state folder's "results".
+    state = tmp_path / "around"
+    state.mkdir()
+    repo.root = repo.root.rename(state / "results")
+    repo.root.chmod(0o755)
+    settings = make_settings(state=state)
+    before = sorted(path.name for path in repo.root.iterdir())
+    changes = note_folder_changes(monkeypatch)
+
+    assert_refused_before_the_call(settings, codex, capsys)
+
+    assert stat.S_IMODE(repo.root.stat().st_mode) == 0o755
+    assert sorted(path.name for path in repo.root.iterdir()) == before
+    assert changes == []
+    assert list(work_parent.iterdir()) == []
+
+
+def test_guard_a_state_folder_linked_into_the_checkout_refuses(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = make_settings()
+    target = repo.root / "linked"
+    target.mkdir()
+    settings.state.symlink_to(target)
+    changes = note_folder_changes(monkeypatch)
+    assert_refused_before_the_call(settings, codex, capsys)
+    assert list(target.iterdir()) == []
+    assert changes == []
+
+
+def test_guard_a_state_folder_linked_to_somewhere_outside_the_checkout_is_used(
+    make_settings: Make, codex: Any, tmp_path: Path
+) -> None:
+    settings = make_settings()
+    target = tmp_path / "linked"
+    target.mkdir()
+    settings.state.symlink_to(target)
+    assert main(["7"], settings) == 0
+    assert len(codex.calls("exec")) == 1
+    assert len(list((target / "results").glob("*.md"))) == 1
+
+
+def in_capitals(folder: Path) -> tuple[Path, bool]:
+    """The folder's name in capitals, and whether this disk takes that for the same folder."""
+    other = folder.with_name(folder.name.upper())
+    assert other.name != folder.name
+    return other, other.exists() and other.samefile(folder)
+
+
+@pytest.mark.parametrize("how", ["through a link", "directly"])
+def test_a_state_folder_spelled_in_another_case_is_refused_only_if_it_is_in_the_checkout(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    how: str,
+) -> None:
+    target = repo.root / "linked"
+    target.mkdir()
+    target.chmod(0o755)
+    other, same_folder = in_capitals(repo.root)
+    spelled = other / "linked"
+    if not same_folder:
+        spelled.mkdir(parents=True)  # A folder of its own, outside the checkout.
+    if how == "directly":
+        settings = make_settings(state=spelled)
+    else:
+        settings = make_settings()
+        settings.state.symlink_to(spelled)
+    changes = note_folder_changes(monkeypatch)
+
+    if same_folder:
+        assert_refused_before_the_call(settings, codex, capsys)
+        assert changes == []
+    else:
+        assert main(["7"], settings) == 0
+        assert len(codex.calls("exec")) == 1
+        assert len(list((spelled / "results").glob("*.md"))) == 1
+
+    assert folder_state(target) == (0o755, {})
+    assert list(work_parent.iterdir()) == []
+
+
+def test_a_checkout_named_like_the_results_folder_is_refused_only_if_it_is_that_folder(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = tmp_path / "around"
+    state.mkdir()
+    repo.root = repo.root.rename(state / "Results")
+    repo.root.chmod(0o755)
+    # The checkout is "Results"; the script's folder is "results".
+    _, same_folder = in_capitals(state / "results")
+    settings = make_settings(state=state)
+    before = sorted(path.name for path in repo.root.iterdir())
+    changes = note_folder_changes(monkeypatch)
+
+    if same_folder:
+        assert_refused_before_the_call(settings, codex, capsys)
+        assert changes == []
+    else:
+        assert main(["7"], settings) == 0
+        assert len(codex.calls("exec")) == 1
+        assert len(list((state / "results").glob("*.md"))) == 1
+
+    assert stat.S_IMODE(repo.root.stat().st_mode) == 0o755
+    assert sorted(path.name for path in repo.root.iterdir()) == before
+    assert list(work_parent.iterdir()) == []
+
+
+@pytest.mark.parametrize("where", ["into the checkout", "elsewhere"])
+def test_a_results_folder_swapped_for_a_link_during_the_run_refuses(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    where: str,
+) -> None:
+    settings = make_settings()
+    folder = settings.state / "results"
+    folder.mkdir(parents=True)
+    target = (repo.root if where == "into the checkout" else tmp_path) / "linked"
+    target.mkdir()
+    (target / "file").write_text("keep")
+    target.chmod(0o755)
+    before = folder_state(target)
+    prove = outside_review.prove_sandbox
+
+    def swap_after_the_proof(*args: Any) -> None:
+        prove(*args)
+        folder.rmdir()
+        folder.symlink_to(target)
+
+    monkeypatch.setattr(outside_review, "prove_sandbox", swap_after_the_proof)
+
+    assert main(["7"], settings) == 1
+
+    # Other checks refuse this too, so only the reason shows that the link check did.
+    assert capsys.readouterr().out == "not run: the results folder is a link\n"
+    assert codex.calls("exec") == []
+    assert folder.is_symlink()  # The swap did happen.
+    assert folder_state(target) == before
+    assert list(work_parent.iterdir()) == []
+
+
+def test_a_state_folder_swapped_for_a_link_into_the_checkout_during_the_run_refuses(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = make_settings()
+    settings.state.mkdir(parents=True)
+    target = repo.root / "linked"
+    target.mkdir()
+    prove = outside_review.prove_sandbox
+
+    def swap_after_the_proof(*args: Any) -> None:
+        prove(*args)
+        settings.state.rmdir()
+        settings.state.symlink_to(target)
+
+    monkeypatch.setattr(outside_review, "prove_sandbox", swap_after_the_proof)
+
+    assert main(["7"], settings) == 1
+
+    assert capsys.readouterr().out == "not run: the state folder is inside the repository\n"
+    assert codex.calls("exec") == []
+
+    assert list(target.iterdir()) == []
+
+
+def swap_before_the_first(
+    monkeypatch: pytest.MonkeyPatch,
+    call: str,
+    wanted: Callable[..., bool],
+    folder: Path,
+    target: Path,
+) -> None:
+    """Put a link to `target` where the empty `folder` is, just before a matching os call."""
+    real = getattr(os, call)
+    waiting = [True]
+
+    def swapping(path: Any, *args: Any, **kwargs: Any) -> Any:
+        if waiting and wanted(Path(os.fsdecode(path)), *args):
+            waiting.clear()
+            folder.rmdir()
+            folder.symlink_to(target)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, call, swapping)
+
+
+def everything_in(folder: Path) -> dict[str, tuple[int, bytes | None]]:
+    """The mode of the folder and of all in it, with what each file holds."""
+    return {
+        path.relative_to(folder).as_posix(): (
+            stat.S_IMODE(path.stat().st_mode),
+            None if path.is_dir() else path.read_bytes(),
+        )
+        for path in (folder, *folder.rglob("*"))
+    }
+
+
+def assert_stated_refusal(code: int, out: str, codex: Any, *hidden: Path) -> None:
+    assert codex.calls("exec") == []
+    assert code == 1
+    assert out.startswith("not run: ")
+    assert not out.startswith("not run: unexpected")
+    assert len(out.splitlines()) == 1
+    assert [path for path in hidden if str(path) in out] == []
+
+
+@pytest.mark.parametrize("where", ["into the checkout", "elsewhere"])
+def test_a_link_put_in_place_just_before_the_sent_record_refuses(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    tmp_path: Path,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    where: str,
+) -> None:
+    settings = make_settings()
+    folder = settings.state / "results"
+    folder.mkdir(parents=True)
+    target = (repo.root if where == "into the checkout" else tmp_path) / "linked"
+    target.mkdir()
+    (target / "file").write_text("keep")
+    target.chmod(0o755)
+    before = everything_in(target)
+
+    def creates_a_record(path: Path, flags: int, *args: object) -> bool:
+        return bool(flags & os.O_CREAT) and path.name.endswith(".json")
+
+    swap_before_the_first(monkeypatch, "open", creates_a_record, folder, target)
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert folder.is_symlink()  # The swap did happen.
+    assert everything_in(target) == before
+    assert_stated_refusal(code, out, codex, settings.state, target)
+    assert list(work_parent.iterdir()) == []
+
+
+@pytest.mark.parametrize("holds", ["nothing", "a results folder"])
+def test_a_state_folder_link_put_in_place_just_before_the_results_folder_is_made_refuses(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    holds: str,
+) -> None:
+    settings = make_settings()
+    settings.state.mkdir(parents=True)
+    target = repo.root / "linked"
+    target.mkdir()
+    if holds == "a results folder":
+        (target / "results").mkdir()
+        (target / "results").chmod(0o755)
+    before = everything_in(target)
+
+    def makes_the_results_folder(path: Path, *args: object) -> bool:
+        return path.name == "results"
+
+    swap_before_the_first(monkeypatch, "mkdir", makes_the_results_folder, settings.state, target)
+
+    code = main(["7"], settings)
+
+    out = capsys.readouterr().out
+    assert settings.state.is_symlink()  # The swap did happen.
+    assert everything_in(target) == before
+    assert_stated_refusal(code, out, codex, settings.state, target)
+    assert list(work_parent.iterdir()) == []
+
+
+def test_a_link_that_gets_past_the_check_does_not_change_its_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # As if the link were put there just after the check.
+    monkeypatch.setattr(outside_review, "check_result_places", lambda state, root: None)
+    target = tmp_path / "linked"
+    target.mkdir()
+    target.chmod(0o755)
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "results").symlink_to(target)
+
+    with pytest.raises(OSError):
+        outside_review.results_folder(tmp_path / "state", tmp_path / "checkout")
+
+    assert stat.S_IMODE(target.stat().st_mode) == 0o755
+
+
+def named(path: Any, dir_fd: int | None, folder: Path) -> Any:
+    """The full path where a call names a file relative to a descriptor of `folder`."""
+    if dir_fd is None or not folder.exists():
+        return path
+    if not os.path.samestat(os.fstat(dir_fd), folder.stat()):
+        return path
+    return folder / os.fsdecode(path)
+
+
 def refuse_new_files(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
     """Make writing in the folder fail as on a read-only disk.
 
@@ -521,7 +928,8 @@ def refuse_new_files(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
         return real_open(file, mode, *args, **kwargs)
 
     def fake_os_open(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
-        if inside(path) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
+        full = named(path, kwargs.get("dir_fd"), folder)
+        if inside(full) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
             fail()
         return real_os_open(path, flags, *args, **kwargs)
 
@@ -670,7 +1078,8 @@ def break_disk(
 
     def fake_os_open(path: Any, flags: int, *args: Any, **kwargs: Any) -> int:
         descriptor = real_os_open(path, flags, *args, **kwargs)
-        if hit(path) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
+        full = named(path, kwargs.get("dir_fd"), folder)
+        if hit(full) and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
             broken.add(identity(descriptor))
         return descriptor
 
@@ -692,7 +1101,7 @@ def break_disk(
 
     def moving_into(real: Callable[..., None]) -> Callable[..., None]:
         def fake(source: Any, target: Any, *args: Any, **kwargs: Any) -> None:
-            if stage == "write" and hit(target):
+            if stage == "write" and hit(named(target, kwargs.get("dst_dir_fd"), folder)):
                 fail()
             real(source, target, *args, **kwargs)
 

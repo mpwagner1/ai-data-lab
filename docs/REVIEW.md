@@ -84,23 +84,27 @@ number to be typed again.
 
 It refuses, before anything is sent, unless all of this holds: `CLAUDECODE` is not set; no OpenAI
 or Codex API key variable is set; `AGENTS.md` and `AGENTS.override.md` in the Codex home are
-missing or empty; `origin` is this repository; `HEAD` is a commit on `main`; `scripts/` has no
-changed, extra or untracked file (Python's `__pycache__` folders and ignored `.DS_Store` files
-aside); the script and prompt
-equal the ones on `main`; the PR is open and not from a fork; the size limits are met; no changed
-path is a file on one side and a folder on the other; the diff and copied files hold nothing that
-looks like a secret; Codex is the version above; the sandbox proof passes; and the run record can
-be stored in the results folder.
+missing or empty; the state folder (the one the results are saved under, named below) and its
+`results` folder are not inside the checkout, whether directly, through a link or under a name in
+another letter case; the `results` folder is not a link to anywhere; `origin` is this repository;
+`HEAD` is a commit on `main`; `scripts/` has no changed, extra or untracked file (Python's
+`__pycache__` folders and ignored `.DS_Store` files aside); the script and prompt equal the ones on
+`main`; the PR is open and not from a fork; the size limits are met; no changed path is a file on
+one side and a folder on the other; the diff and copied files hold nothing that looks like a secret;
+Codex is the version above; the sandbox proof passes; and the run record can be stored in the
+results folder.
 
 The findings, a short run record, Codex's event log and its error output are saved in
 `~/.local/state/ai-data-lab/outside-review/`, readable by the owner only; the script prints paths,
 not content. A run is never retried by the script.
 
 Each run's files share a name that no other run has. Just before Codex is called, the record is
-written there with the result "sent" and flushed to disk. The findings and logs are saved after the
-call, and the final record replaces "sent" last. "completed" is written only after the other files
-were saved, and only the "sent" record is flushed to disk. A record that still says "sent" belongs
-to a run that is still going, or whose result was never recorded.
+written there with the result "sent" and flushed to disk. The two folders are checked again around
+that write: if one then leads into the checkout, `results` is a link, or `results` was replaced
+while the record was written, the run is "not run" and nothing is sent. The findings and logs are
+saved after the call, and the final record replaces "sent" last. "completed" is written only after
+the other files were saved, and only the "sent" record is flushed to disk. A record that still says
+"sent" belongs to a run that is still going, or whose result was never recorded.
 
 If Codex answered but the answer could not be checked or its result could not be saved, the script
 says that Codex was called and prints where the answer is: a temporary folder, from which it then

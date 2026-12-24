@@ -55,6 +55,7 @@ if __name__ == "__main__":
     # In this order: the second imports the first.
     _load("outside_review_source")
     _load("outside_review_codex")
+    _load("outside_review_store")
 else:
     # Imported by a test, which says itself what was loaded.
     KEPT = {}
@@ -84,6 +85,13 @@ from outside_review_source import (
     pull_request,
     tree_entries,
     write_copy,
+)
+from outside_review_store import (
+    RunRecord,
+    create_record,
+    encode_record,
+    lies_within,
+    opened_within,
 )
 
 PR_NUMBER = re.compile(r"[1-9][0-9]{0,6}")
@@ -161,16 +169,40 @@ def confirm_owner(number: int, settings: Settings) -> None:
         raise NotRun("not confirmed")
 
 
-def private_folder(path: Path) -> Path:
-    """Make the folder if needed and leave it readable by the owner only."""
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path.chmod(0o700)
-    return path
+def check_result_places(state: Path, root: Path) -> None:
+    """Refuse a place for the results that is, or leads into, the repository."""
+    if lies_within(state, root):
+        raise NotRun("the state folder is inside the repository")
+    results = state / "results"
+    if results.is_symlink():
+        raise NotRun("the results folder is a link")
+    if lies_within(results, root):
+        raise NotRun("the results folder is inside the repository")
 
 
-def results_folder(state: Path) -> Path:
-    """Where the results of a run are saved."""
-    return private_folder(state / "results")
+def results_folder(state: Path, root: Path) -> int:
+    """Make the results folder if needed, owner-only, and open it. The caller closes it."""
+    # Checked again here: the folder can have been replaced since the run started.
+    check_result_places(state, root)
+    state.mkdir(parents=True, exist_ok=True)
+    # Opened once, links followed, and checked as opened. What follows is relative to it, so a
+    # link put at its path from here on is not followed.
+    parent = os.open(state, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        if opened_within(parent, root):
+            raise NotRun("the state folder is inside the repository")
+        with suppress(FileExistsError):
+            os.mkdir("results", 0o700, dir_fd=parent)
+        # Follows no link, so a link put here since the check is refused.
+        folder = os.open("results", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    finally:
+        os.close(parent)
+    try:
+        os.fchmod(folder, 0o700)
+    except BaseException:
+        os.close(folder)
+        raise
+    return folder
 
 
 def write_private(path: Path, data: bytes) -> None:
@@ -192,35 +224,15 @@ def keep_log(source: Path, target: Path) -> None:
     write_private(target, data)
 
 
-@dataclass(frozen=True)
-class RunRecord:
-    """The one name of a run's files, and what every version of its record says."""
-
-    folder: Path
-    name: str
-    facts: Mapping[str, object]
-
-    def file(self, ending: str) -> Path:
-        return self.folder / f"{self.name}{ending}"
-
-
-def encode_record(facts: Mapping[str, object], outcome: Mapping[str, object]) -> bytes:
-    """The run record as it is written."""
-    return (json.dumps({**facts, **outcome}, indent=2) + "\n").encode("utf-8")
-
-
-def create_record(path: Path, data: bytes) -> None:
-    """Create a new owner-only file and have it on disk before returning, or leave none."""
-    # O_EXCL: a file that another run made is never opened, so never removed below.
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+def confirm_record(settings: Settings, record: Path, folder: int) -> None:
+    """Refuse, and remove the record, unless its path still leads to the folder it is in."""
     try:
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
+        check_result_places(settings.state, settings.root)
+        if not os.path.samestat(os.fstat(folder), os.stat(record.parent)):
+            raise NotRun("the results folder was replaced during the run")
     except BaseException:
         with suppress(OSError):
-            path.unlink()
+            os.unlink(record.name, dir_fd=folder)
         raise
 
 
@@ -230,14 +242,20 @@ def reserve_record(settings: Settings, pr: PullRequest) -> RunRecord:
     facts = {"pr": pr.number, "head": pr.head, "time": moment.isoformat()}
     stem = f"pr{pr.number}-{pr.head[:12]}-{moment:%Y%m%dT%H%M%S}"
     try:
-        folder = results_folder(settings.state)
-        for _ in range(NAME_ATTEMPTS):
-            run = RunRecord(folder, f"{stem}-{secrets.token_hex(3)}", facts)
-            if any(os.path.lexists(run.file(ending)) for ending in RUN_ENDINGS):
-                continue
-            with suppress(FileExistsError):
-                create_record(run.file(".json"), encode_record(facts, {"result": "sent"}))
-                return run
+        folder = results_folder(settings.state, settings.root)
+        try:
+            for _ in range(NAME_ATTEMPTS):
+                name = f"{stem}-{secrets.token_hex(3)}"
+                run = RunRecord(settings.state / "results", name, facts)
+                if any(os.path.lexists(run.file(ending)) for ending in RUN_ENDINGS):
+                    continue
+                with suppress(FileExistsError):
+                    record = run.file(".json")
+                    create_record(record.name, encode_record(facts, {"result": "sent"}), folder)
+                    confirm_record(settings, record, folder)
+                    return run
+        finally:
+            os.close(folder)
     except OSError:
         raise NotRun("the run record cannot be stored in the results folder") from None
     raise NotRun("no unused name for the run record")
@@ -435,8 +453,7 @@ def start(argv: list[str], settings: Settings) -> int:
     confirm_owner(number, settings)
     check_no_api_credential(settings.environ)
     check_no_global_instructions(settings.environ)
-    if settings.state.resolve().is_relative_to(settings.root.resolve()):
-        raise NotRun("the state folder is inside the repository")
+    check_result_places(settings.state, settings.root)
     source = Source(settings.root, settings.environ, settings.run)
     check_origin(source)
     # Resolved, because the sandbox rules name real paths.

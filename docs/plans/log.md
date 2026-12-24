@@ -458,3 +458,23 @@
 | 2026-12-23 | #240 | owner (Codex) | codex-cli 0.172.0 | PR 241 at f1c3017: completed, 4 leads, all confirmed, 2 of them new. |
 | 2026-12-23 | #240 | owner | - | Widened the list of fixes that bring red-hood back. |
 | 2026-12-23 | #240 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
+| 2026-12-23 | #240 | grayson | Sonnet | Fix round 1 pushed (d5f4aee); 1590 tests pass, CI and CodeQL green. |
+| 2026-12-23 | #240 | damian | Sonnet | PR 241 at d5f4aee: PASS, no new findings. |
+| 2026-12-23 | #240 | red-hood | Sonnet | PR 241 at d5f4aee: PASS, no new findings, 3 optional remarks. |
+| 2026-12-23 | #240 | owner | - | PR 241 merged; AB#137 closed. |
+| 2026-12-23 | #242 | owner | - | Started AB#130 (outside review script, Low). |
+| 2026-12-23 | #242 | drake | Sonnet | Failing tests dispatched; they stay local until the fix is ready. |
+| 2026-12-23 | #242 | drake | Sonnet | 4 failing tests and 2 guards written, local only. |
+| 2026-12-23 | #242 | drake | Sonnet | Two more cases dispatched, before the build. |
+| 2026-12-23 | #242 | drake | Sonnet | Both cases reproduced; 9 failing tests in total, local only. |
+| 2026-12-23 | #242 | grayson | Sonnet | Build dispatched: fix and tests in one draft PR. |
+| 2026-12-23 | #242 | grayson | Sonnet | Draft PR 243 opened (3f54720); full suite 1602 passed, 1 failed (skip not in the risk register, entry added, that file passes since); CI and CodeQL green. |
+| 2026-12-23 | #242 | damian | Sonnet | First review of PR 243 at 3f54720 dispatched. |
+| 2026-12-23 | #242 | damian | Sonnet | PR 243 at 3f54720: FAIL, Low findings only. |
+| 2026-12-23 | #242 | red-hood | Sonnet | First review of PR 243 at 3f54720 dispatched. |
+| 2026-12-23 | #242 | red-hood | Sonnet | PR 243 at 3f54720: FAIL, Low findings only. |
+| 2026-12-23 | #242 | owner (Codex) | codex-cli 0.172.0 | PR 243 at 3f54720: completed, 3 leads, 2 already known, 1 new. |
+| 2026-12-23 | #242 | drake | Sonnet | Fix round 1: failing tests dispatched, local only. |
+| 2026-12-23 | #242 | owner | - | Rated the two findings that Codex called High as Low; the fix may go into PR 243. |
+| 2026-12-23 | #242 | drake | Sonnet | Fix round 1: 4 failing cases and 1 stricter test, local only. |
+| 2026-12-23 | #242 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
