@@ -502,3 +502,5 @@
 | 2026-12-24 | #244 | owner | - | PR 245 merged; AB#131 closed. |
 | 2026-12-24 | #246 | owner | - | Started AB#139 (outside review script, Low). |
 | 2026-12-24 | #246 | drake | Sonnet | Failing tests dispatched, local only. |
+| 2026-12-24 | #246 | drake | Sonnet | 30 failing test cases and 2 guards written (fbc6305), local only. |
+| 2026-12-24 | #246 | grayson | Sonnet | Build dispatched: fix and tests in one draft PR. |
