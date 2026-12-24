@@ -496,3 +496,9 @@
 | 2026-12-24 | #244 | damian | Sonnet | Rated the leads independently: same result, plus 2 corrections to the planned fix. |
 | 2026-12-24 | #244 | drake | Sonnet | Fix round 1: 6 failing test cases, helper corrected (829d03b), local only. |
 | 2026-12-24 | #244 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
+| 2026-12-24 | #244 | grayson | Sonnet | Fix round 1 pushed (b94558c); 1644 tests pass, CI and CodeQL green. |
+| 2026-12-24 | #244 | damian | Sonnet | PR 245 at b94558c: PASS, no new findings. |
+| 2026-12-24 | #244 | red-hood | Sonnet | PR 245 at b94558c: PASS, 1 wording point, corrected in the PR description. |
+| 2026-12-24 | #244 | owner | - | PR 245 merged; AB#131 closed. |
+| 2026-12-24 | #246 | owner | - | Started AB#139 (outside review script, Low). |
+| 2026-12-24 | #246 | drake | Sonnet | Failing tests dispatched, local only. |
