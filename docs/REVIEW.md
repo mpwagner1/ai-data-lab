@@ -109,19 +109,22 @@ saved, and only the "sent" record is flushed to disk. A record that still says "
 run that is still going, or whose result was never recorded.
 
 Trust the script's output over the record. A record can read "completed" although the run did not
-report success, because the folder was moved, or could not be checked, after the record was written.
+report success, for example when the folder was moved or could not be checked after the record was
+written, when the saved files are not as they were to be written, or when the run was interrupted.
 A folder can also be moved at the moment of a write. The script then warns that files of this run,
 named `<name>.*`, may be in the folder it was moved to, says whether that folder is inside the
 checkout (or that you have to check that yourself), and says not to commit them. It deletes nothing
-there. If the folder could not be checked, the script says so. If the run was stopped before the
-folder could be looked at, it says that the `results` folder was not checked.
+there. If the folder could not be checked, the script says so, and says not to commit them. If the
+run stops before the script can print its usual line, a shorter line names the files as
+`<name>.*`, says not to commit them, and repeats a warning already found about the folder. If the
+folder had not been looked at yet, that line says that the `results` folder was not checked.
 
-The answer is kept from the moment Codex is called, unless it was refused, there is none, or the
-result was confirmed as saved. A kept answer is in a temporary folder, from which the script
-removes everything else as far as it can. It is named as `answer=<path>` in the script's output,
-also on a "not run" line. That folder can be cleared, so move the answer elsewhere. Once Codex has
-been called, the output says so. A "not run" line then names the record, or says why it does not. A
-work folder that could not be removed is printed too.
+The answer is kept from the moment Codex is called, unless it was refused, there is none (or it is
+empty), or the result was confirmed as saved. A kept answer is in a temporary folder, from which the
+script removes everything else as far as it can. Only a kept answer is named, as `answer=<path>` in
+the script's output, also on a "not run" line. That folder can be cleared, so move the answer
+elsewhere. Once Codex has been called, the output says so. A "not run" line then names the record,
+or says why it does not. A work folder that could not be removed is printed too.
 
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts

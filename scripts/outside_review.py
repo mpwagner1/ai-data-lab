@@ -171,7 +171,7 @@ def confirm_owner(number: int, settings: Settings) -> None:
 def reserve_record(settings: Settings, pr: PullRequest) -> RunRecord:
     """Record as "sent", under a name no other run has, a call that is about to be made.
 
-    The run that is returned holds the results folder open until it is closed.
+    The run that is returned holds the results folder open until the process ends.
     """
     moment = settings.now()
     facts = {"pr": pr.number, "head": pr.head, "time": moment.isoformat()}
@@ -215,6 +215,14 @@ class Call:
     answer: Path | None = None
     # Set once the answer is refused, or confirmed as saved.
     release: bool = False
+    # What to say about this run's files if the run stops before its own line.
+    files: str = ""
+
+    def folder_problem(self, run: RunRecord) -> tuple[str | None, bool]:
+        """Look at the results folder, and keep what was found for a later line."""
+        problem, interrupted = run.folder_problem()
+        self.files = problem or f"do not commit files of this run, named {run.name}.*"
+        return problem, interrupted
 
     def kept(self) -> Path | None:
         """The answer to leave on disk and to name, if there is one."""
@@ -242,12 +250,15 @@ def exit_code(error: BaseException) -> int:
     return 130 if isinstance(error, KeyboardInterrupt) else 1
 
 
-def record_result(run: RunRecord) -> str:
-    """The result that the record on disk gives. Never raises: the caller has yet to report."""
+def record_result(run: RunRecord) -> tuple[str, bool]:
+    """The result that the record on disk gives, and whether an interrupt cut the read short.
+
+    Never raises: the caller has yet to report.
+    """
     try:
-        return run.read_result()
-    except BaseException:
-        return "unknown"
+        return run.read_result(), False
+    except BaseException as error:
+        return "unknown", isinstance(error, KeyboardInterrupt)
 
 
 def failed_call(run: RunRecord, error: BaseException, call: Call, out: Path) -> Stop:
@@ -261,12 +272,13 @@ def failed_call(run: RunRecord, error: BaseException, call: Call, out: Path) -> 
     except Exception:
         pass  # The line below says what the record reads.
     notes = {"not_run": "see the record", "sent": 'the record still reads "sent"'}
-    note = notes.get(record_result(run), 'the record may still read "sent"')
+    result, read_interrupted = record_result(run)
+    note = notes.get(result, 'the record may still read "sent"')
     where = f"{note}: record={run.file('.json')}"
-    problem, interrupted = run.folder_problem()
+    problem, interrupted = call.folder_problem(run)
     if problem is not None:
         where = f"the record is not named; {problem}"
-    if interrupted:
+    if read_interrupted or interrupted:
         code = 130
     answer = call.kept()
     if answer is not None:
@@ -291,7 +303,7 @@ def after_answer(
     """Report what became of an answer when something went wrong after codex gave it."""
     code = exit_code(error)
     written = verdict is not None and answer is not None and saved_as_meant(run, verdict, answer)
-    folder, interrupted = run.folder_problem()
+    folder, interrupted = call.folder_problem(run)
     if interrupted:
         code = 130
     if written and folder is None:
@@ -305,11 +317,16 @@ def after_answer(
         problem = "the answer was not checked"
     if folder is not None:
         problem = f"{problem}; {folder}"
-    say(
-        f"codex was called, but {problem}; a temporary folder can be cleared, "
-        f"so move the answer: answer={call.answer}"
-    )
+    say(with_answer(f"codex was called, but {problem}", call))
     return Stop(code)
+
+
+def with_answer(line: str, call: Call) -> str:
+    """The line, with the advice to move the answer if one is kept."""
+    answer = call.kept()
+    if answer is None:
+        return line
+    return f"{line}; a temporary folder can be cleared, so move the answer: answer={answer}"
 
 
 def has_content(path: Path) -> bool:
@@ -365,6 +382,8 @@ def recorded_review(
     answer: str | None = None
     verdict: str | None = None
     run = reserve_record(settings, pr)
+    unchecked = "the results folder was not checked, so do not commit files of this run"
+    call.files = f"{unchecked}, named {run.name}.*"
     call.answer = answer_file
     try:
         answer = review(codex, work / "copy", work / "out", env, prompt, settings.timeout)
@@ -410,14 +429,8 @@ def report(error: BaseException, call: Call) -> int:
     if call.answer is None:
         say(f"not run: {describe(error)}")
         return exit_code(error)
-    line = (
-        f"codex was called, then the run stopped: {describe(error)}; "
-        "the results folder was not checked, so do not commit files of this run"
-    )
-    answer = call.kept()
-    if answer is not None:
-        line = f"{line}; a temporary folder can be cleared, so move the answer: answer={answer}"
-    say(line)
+    line = f"codex was called, then the run stopped: {describe(error)}; {call.files}"
+    say(with_answer(line, call))
     return exit_code(error)
 
 
