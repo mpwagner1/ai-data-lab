@@ -2057,16 +2057,23 @@ def test_a_save_whose_partial_name_is_taken_leaves_that_file_as_it_was(
     assert_left_as_it_was(other)
 
 
+@pytest.mark.parametrize("made", ["a file", "a link to the saved file"])
 def test_cleanup_does_not_remove_a_partial_file_it_did_not_create(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: int, made: str
 ) -> None:
-    other = tmp_path / "run.json.partial"
+    others: list[Path] = []
     real = os.replace
 
     def renamed_then_interrupted(source: Any, target: Any, **folders: Any) -> None:
         real(source, target, **folders)
-        # Someone else makes this file, and the interrupt lands before the save returns.
-        someone_elses_file(other)
+        # Someone else takes the partial name, free again, and the interrupt lands before the
+        # save returns.
+        other = tmp_path / os.fsdecode(source)
+        if made == "a file":
+            someone_elses_file(other)
+        else:
+            other.symlink_to(tmp_path / "run.json")
+        others.append(other)
         raise KeyboardInterrupt
 
     monkeypatch.setattr(os, "replace", renamed_then_interrupted)
@@ -2074,8 +2081,12 @@ def test_cleanup_does_not_remove_a_partial_file_it_did_not_create(
     with pytest.raises(KeyboardInterrupt):
         outside_review_store.write_private("run.json", b"new", held)
 
-    assert other.exists()
-    assert_left_as_it_was(other)
+    [other] = others
+    if made == "a file":
+        assert_left_as_it_was(other)
+    else:
+        assert other.is_symlink()
+        assert other.read_bytes() == b"new"
 
 
 def test_an_interrupt_just_after_the_partial_file_is_created_leaves_none(
