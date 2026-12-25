@@ -23,7 +23,7 @@ from test_outside_review import (
 )
 
 from outside_review import NAME_ATTEMPTS, main
-from outside_review_store import RunRecord
+from outside_review_store import MAX_RECORD_BYTES, RunRecord
 
 # Far longer than a run takes, so only a run that is stuck meets it.
 LIMIT_SECONDS = 20
@@ -272,3 +272,45 @@ def test_guard_a_refused_reservation_closes_the_results_folder(
     assert reason in capsys.readouterr().out
     assert codex.calls("exec") == []
     assert handles_on(settings.state / "results") == 0
+
+
+def test_an_interrupt_while_a_saved_file_is_compared_exits_130_and_names_the_answer(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    failure = OSError(errno.EIO, "io")
+    interrupted: list[bool] = []
+
+    def interrupt_the_reads() -> None:
+        interrupted.append(True)
+        monkeypatch.setattr(os, "fdopen", raising(KeyboardInterrupt()))
+
+    after_the_call(
+        monkeypatch,
+        lambda: at_the_save_of(
+            monkeypatch, ".json", interrupt_the_reads, after=True, failure=failure
+        ),
+    )
+
+    assert main(["7"], settings) == 130
+
+    monkeypatch.undo()
+    assert interrupted == [True]
+    assert_not_completed(capsys.readouterr().out, repo, work_parent)
+
+
+def test_a_record_larger_than_the_limit_is_not_read(tmp_path: Path) -> None:
+    text = json.dumps({"result": "completed", "reason": "x" * MAX_RECORD_BYTES})
+    (tmp_path / "run.json").write_text(text)
+    held = os.open(tmp_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with pytest.raises(OSError):
+            RunRecord(tmp_path, tmp_path / "root", "run", {}, held).read_result()
+    finally:
+        os.close(held)

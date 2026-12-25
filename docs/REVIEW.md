@@ -108,12 +108,20 @@ otherwise the result counts as not saved. "completed" is written only after the 
 saved, and only the "sent" record is flushed to disk. A record that still says "sent" belongs to a
 run that is still going, or whose result was never recorded.
 
-If Codex answered but the answer could not be checked or its result could not be saved, the script
-says that Codex was called and prints where the answer is: a temporary folder, from which it then
-removes everything else as far as it can. That folder can be cleared, so move the answer elsewhere.
-If the run failed after the call, the "not run" line also says that Codex was called and names the
-record, or says that the `results` folder is no longer in place. A work folder that could not be
-removed is printed too.
+Trust the script's output over the record. A record can read "completed" although the run did not
+report success, because the folder was moved, or could not be checked, after the record was written.
+A folder can also be moved at the moment of a write. The script then warns that files of this run,
+named `<name>.*`, may be in the folder it was moved to, says whether that folder is inside the
+checkout (or that you have to check that yourself), and says not to commit them. It deletes nothing
+there. If the folder could not be checked, the script says so. If the run was stopped before the
+folder could be looked at, it says that the `results` folder was not checked.
+
+The answer is kept from the moment Codex is called, unless it was refused, there is none, or the
+result was confirmed as saved. A kept answer is in a temporary folder, from which the script
+removes everything else as far as it can. It is named as `answer=<path>` in the script's output,
+also on a "not run" line. That folder can be cleared, so move the answer elsewhere. Once Codex has
+been called, the output says so. A "not run" line then names the record, or says why it does not. A
+work folder that could not be removed is printed too.
 
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts

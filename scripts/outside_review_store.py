@@ -6,13 +6,16 @@ Used by outside_review.py.
 import json
 import os
 import secrets
+import stat
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self
 
 from outside_review_source import NotRun
+
+# Far more than a run record holds.
+MAX_RECORD_BYTES = 64 * 1024
 
 
 def lies_within(path: Path, root: Path) -> bool:
@@ -74,18 +77,52 @@ def results_folder(state: Path, root: Path) -> int:
 def write_private(name: str, data: bytes, folder: int) -> None:
     """Write owner-only into the open folder, and only show a complete file under the name."""
     partial = f"{name}.{secrets.token_hex(8)}.partial"
+    created: os.stat_result | None = None
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         descriptor = os.open(partial, flags, 0o600, dir_fd=folder)
+        created = os.fstat(descriptor)
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(data)
         os.replace(partial, name, src_dir_fd=folder, dst_dir_fd=folder)
     except FileExistsError:  # the name was already taken: that file is not ours to remove
         raise
     except BaseException:
-        with suppress(OSError):
-            os.unlink(partial, dir_fd=folder)
+        remove_partial(partial, created, folder)
         raise
+
+
+def remove_partial(name: str, created: os.stat_result | None, folder: int) -> None:
+    """Remove the partial file of a save that failed, but never a file that is not that one.
+
+    With `created` unknown, the save failed before anything else could take the name.
+    """
+    with suppress(OSError):
+        if created is not None:
+            found = os.stat(name, dir_fd=folder, follow_symlinks=False)
+            if not os.path.samestat(created, found):
+                return
+        os.unlink(name, dir_fd=folder)
+
+
+def read_bounded(name: str, folder: int, limit: int) -> bytes | None:
+    """The content of a regular file of at most `limit` bytes in the open folder, else None.
+
+    Follows no link and does not wait on a pipe. An interrupt is not caught.
+    """
+    try:
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        descriptor = os.open(name, flags, dir_fd=folder)
+        try:
+            if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+                return None
+            with os.fdopen(descriptor, "rb", closefd=False) as handle:
+                data = handle.read(limit + 1)
+        finally:
+            os.close(descriptor)
+    except Exception:
+        return None
+    return data if len(data) <= limit else None
 
 
 @dataclass(frozen=True)
@@ -93,7 +130,7 @@ class RunRecord:
     """The files of one run, in the results folder that the run holds open.
 
     Files are written and read through the open folder. The paths are for what is printed.
-    Leaving a `with` block closes the folder.
+    The folder of a run that was reserved stays open until the process ends.
     """
 
     state: Path
@@ -101,12 +138,6 @@ class RunRecord:
     name: str
     facts: Mapping[str, object]
     held: int
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, *args: object) -> None:
-        os.close(self.held)
 
     def named(self, ending: str) -> str:
         return f"{self.name}{ending}"
@@ -127,14 +158,35 @@ class RunRecord:
         check_result_places(self.state, self.root)
         if not os.path.samestat(os.fstat(self.held), os.stat(self.state / "results")):
             raise NotRun("the results folder was replaced during the run")
+        # Last, so that only a move after this walk can go unseen.
+        if opened_within(self.held, self.root):
+            raise NotRun("the results folder is inside the repository")
 
-    def in_place(self) -> bool:
-        """The same as a yes or no. Never raises: the caller has yet to report."""
+    def folder_problem(self) -> tuple[str | None, bool]:
+        """What to say unless the folder is in place, and whether an interrupt cut that short.
+
+        Never raises: the caller has yet to report.
+        """
+        files = f"files of this run, named {self.name}.*"
         try:
             self.confirm_folder()
-        except BaseException:
-            return False
-        return True
+        except (NotRun, FileNotFoundError):
+            where, interrupted = self._where_held()
+            moved = f"{files}, may be in the folder it was moved to; {where}; do not commit them"
+            return f"the results folder is no longer in place; {moved}", interrupted
+        except BaseException as error:
+            unchecked = f"the results folder could not be checked; do not commit {files}"
+            return unchecked, isinstance(error, KeyboardInterrupt)
+        return None, False
+
+    def _where_held(self) -> tuple[str, bool]:
+        """Where the held folder is now, in words, and whether an interrupt cut that short."""
+        try:
+            inside = opened_within(self.held, self.root)
+        except BaseException as error:
+            unknown = "check yourself whether it is inside the checkout"
+            return unknown, isinstance(error, KeyboardInterrupt)
+        return f"that folder is {'inside' if inside else 'outside'} the checkout", False
 
     def require_in_place(self) -> None:
         """Stop a save unless the folder is in place. An interrupt stays an interrupt."""
@@ -157,10 +209,39 @@ class RunRecord:
         self.require_in_place()
         write_private(self.named(ending), data, self.held)
 
+    def keep_log(self, ending: str, source: Path, limit: int) -> None:
+        """Keep what codex printed, cut at the size limit, so that a run can be checked later."""
+        try:
+            with source.open("rb") as handle:
+                data = handle.read(limit)
+        except FileNotFoundError:
+            return
+        self.write(ending, data)
+
+    def save(
+        self, outcome: Mapping[str, object], answer: str | None, out: Path, log_limit: int
+    ) -> Path:
+        """Save the findings if there are any, then the logs, then the record that says so."""
+        saved = self.file(".json")
+        if answer is not None:
+            saved = self.file(".md")
+            self.write(".md", answer.encode("utf-8"))
+        for ending in (".events.jsonl", ".stderr.txt"):
+            self.keep_log(ending, out / ending.removeprefix("."), log_limit)
+        self.write(".json", encode_record(self.facts, outcome))
+        # The path that is about to be printed must still lead to what was saved.
+        self.require_in_place()
+        return saved
+
+    def holds(self, ending: str, data: bytes) -> bool:
+        """Whether the held folder has a regular file of this name with exactly these bytes."""
+        return read_bounded(self.named(ending), self.held, len(data)) == data
+
     def read_result(self) -> str:
-        descriptor = os.open(self.named(".json"), os.O_RDONLY | os.O_NOFOLLOW, dir_fd=self.held)
-        with os.fdopen(descriptor, "rb") as handle:
-            return json.loads(handle.read())["result"]
+        data = read_bounded(self.named(".json"), self.held, MAX_RECORD_BYTES)
+        if data is None:
+            raise OSError("the record cannot be read")
+        return json.loads(data)["result"]
 
 
 def encode_record(facts: Mapping[str, object], outcome: Mapping[str, object]) -> bytes:

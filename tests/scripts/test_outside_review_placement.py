@@ -255,3 +255,29 @@ def test_a_folder_that_cannot_be_checked_is_not_called_moved(
     if moment == "after the record":
         assert "could not be saved" not in said
     assert_report(out, repo, behaviour)
+
+
+@pytest.mark.parametrize("behaviour", [ANSWERED, FAILED], ids=["answer", "failed call"])
+def test_an_interrupt_while_the_moved_folder_is_located_exits_130(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: dict[str, Any],
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    moved = repo.root / "moved"
+
+    def move() -> None:
+        replace_results(settings, None, moved)
+        monkeypatch.setattr(outside_review_store, "opened_within", raising(KeyboardInterrupt()))
+
+    after_the_call(monkeypatch, move)
+
+    assert main(["7"], settings) == 130
+
+    out = capsys.readouterr().out
+    assert_warned(out, moved, "unknown")
+    assert_report(out, repo, behaviour)

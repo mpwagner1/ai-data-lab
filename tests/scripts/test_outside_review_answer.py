@@ -315,3 +315,34 @@ def test_guard_the_answer_of_a_refused_run_is_not_named(
     assert "codex was called" in out
     assert "answer=" not in out
     assert list(work_parent.iterdir()) == []
+
+
+def test_an_answer_that_cannot_be_looked_at_is_kept_and_named(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    real = Path.stat
+    broken: list[bool] = []
+
+    def failing(path: Path, *args: Any, **kwargs: Any) -> os.stat_result:
+        if broken and path.name == "answer.md":
+            raise OSError(errno.EIO, "io")
+        return real(path, *args, **kwargs)
+
+    def judging(*args: Any) -> str:
+        broken.append(True)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Path, "stat", failing)
+    monkeypatch.setattr(outside_review, "judge_answer", judging)
+
+    assert main(["7"], settings) == 130
+
+    broken.clear()  # The test itself has to look at the file.
+    assert_answer_named(capsys.readouterr().out, repo, work_parent)
