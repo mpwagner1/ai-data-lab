@@ -1927,7 +1927,7 @@ def test_a_record_that_cannot_be_read_back_still_gives_a_message(
     settings = make_settings()
     folder = settings.state / "results"
     after_the_call(monkeypatch, lambda: fail_record_reads(monkeypatch, folder, error))
-    assert main(["7"], settings) == 1
+    assert main(["7"], settings) == (130 if error is KeyboardInterrupt else 1)
     line = not_run_line(capsys.readouterr().out)
     assert line.startswith("not run: usage limit; codex was called")
     assert 'may still read "sent"' in line

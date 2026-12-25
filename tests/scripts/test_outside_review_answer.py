@@ -346,3 +346,98 @@ def test_an_answer_that_cannot_be_looked_at_is_kept_and_named(
 
     broken.clear()  # The test itself has to look at the file.
     assert_answer_named(capsys.readouterr().out, repo, work_parent)
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [(KeyboardInterrupt(), 130), (RuntimeError(), 1)],
+    ids=["interrupt", "error"],
+)
+def test_an_empty_answer_that_is_not_kept_is_not_named(
+    make_settings: Make,
+    codex: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    error: BaseException,
+    code: int,
+) -> None:
+    codex.behave(answer="")
+    settings = make_settings()
+    judged: list[str] = []
+
+    def judging(answer: str, *args: Any) -> str:
+        judged.append(answer)
+        raise error
+
+    monkeypatch.setattr(outside_review, "judge_answer", judging)
+
+    assert main(["7"], settings) == code
+
+    out = capsys.readouterr().out
+    assert judged == [""]  # The empty answer did reach the check, and the check did fail.
+    assert list(work_parent.iterdir()) == []  # No answer is kept.
+    assert "codex was called" in out
+    assert "answer=" not in out
+    assert "move the answer" not in out
+
+
+# The line that is printed where the run stopped before its own line was.
+FALLBACK = "codex was called, then the run stopped: "
+STOPS = {"interrupt": (KeyboardInterrupt, 130), "error": (RuntimeError, 1)}
+
+
+def stop_the_print(
+    monkeypatch: pytest.MonkeyPatch, wanted: str, error: type[BaseException]
+) -> list[str]:
+    """Raise once, in place of printing the first line that holds `wanted`."""
+    real = builtins.print
+    stopped: list[str] = []
+
+    def printing(*args: Any, **kwargs: Any) -> None:
+        if not stopped and wanted in str(args[0]):
+            stopped.append(str(args[0]))
+            raise error
+        real(*args, **kwargs)
+
+    monkeypatch.setattr(builtins, "print", printing)
+    return stopped
+
+
+def stop_on_entry(monkeypatch: pytest.MonkeyPatch, error: type[BaseException]) -> list[bool]:
+    """Raise once from the first thing that a report after the call does."""
+    real = outside_review.exit_code
+    stopped: list[bool] = []
+
+    def stopping(cause: BaseException) -> int:
+        if not stopped:
+            stopped.append(True)
+            raise error
+        return real(cause)
+
+    monkeypatch.setattr(outside_review, "exit_code", stopping)
+    return stopped
+
+
+def fallback_line(out: str) -> str:
+    [line] = [line for line in out.splitlines() if line.startswith(FALLBACK)]
+    return line
+
+
+def test_guard_the_fallback_line_says_not_to_commit(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(code=1)
+    settings = make_settings()
+    stopped: list[list[bool]] = []
+    after_the_call(
+        monkeypatch, lambda: stopped.append(stop_on_entry(monkeypatch, KeyboardInterrupt))
+    )
+
+    assert main(["7"], settings) == 130
+
+    assert stopped == [[True]]  # The interrupt did happen.
+    assert "do not commit" in fallback_line(capsys.readouterr().out)

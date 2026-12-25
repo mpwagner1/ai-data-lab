@@ -20,8 +20,11 @@ from test_outside_review import (
     holding,
     raising,
     results,
+    words,
 )
 
+import outside_review
+import outside_review_store
 from outside_review import NAME_ATTEMPTS, main
 from outside_review_store import MAX_RECORD_BYTES, RunRecord
 
@@ -314,3 +317,87 @@ def test_a_record_larger_than_the_limit_is_not_read(tmp_path: Path) -> None:
             RunRecord(tmp_path, tmp_path / "root", "run", {}, held).read_result()
     finally:
         os.close(held)
+
+
+def interrupt_only_the_folder_check(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """Interrupt the check that is made for the report, and no check made for a save."""
+    real = RunRecord.folder_problem
+    met: list[bool] = []
+
+    def interrupted(*args: object) -> None:
+        met.append(True)
+        raise KeyboardInterrupt
+
+    def reporting(run: RunRecord) -> tuple[str | None, bool]:
+        with monkeypatch.context() as patch:
+            patch.setattr(outside_review_store, "check_result_places", interrupted)
+            return real(run)
+
+    monkeypatch.setattr(RunRecord, "folder_problem", reporting)
+    return met
+
+
+@pytest.mark.parametrize("behaviour", ["failed call", "answer not checked", "answer saved"])
+def test_guard_an_interrupt_in_the_folder_check_alone_exits_130(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: str,
+) -> None:
+    codex.behave(**({"code": 1} if behaviour == "failed call" else {"answer": ANSWER}))
+    settings = make_settings()
+    failure = OSError(errno.EIO, "io")
+    if behaviour == "answer not checked":
+        monkeypatch.setattr(outside_review, "judge_answer", raising(failure))
+    if behaviour == "answer saved":
+        after_the_call(
+            monkeypatch,
+            lambda: at_the_save_of(monkeypatch, ".json", lambda: None, after=True, failure=failure),
+        )
+    met = interrupt_only_the_folder_check(monkeypatch)
+
+    assert main(["7"], settings) == 130
+
+    out = capsys.readouterr().out
+    assert met == [True]  # The one interrupt of the run did happen, in the folder check.
+    assert "codex was called" in out
+    assert "could not be checked" in words(out)
+    assert "no longer in place" not in words(out)
+
+
+@pytest.mark.parametrize(
+    ("failure", "code"),
+    [(OSError(errno.EIO, "io"), 1), (KeyboardInterrupt(), 130)],
+    ids=["os error", "interrupt"],
+)
+def test_guard_no_copy_of_the_answer_stays_after_a_save_confirmed_late(
+    make_settings: Make,
+    codex: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    failure: BaseException,
+    code: int,
+) -> None:
+    codex.behave(answer=ANSWER)
+    settings = make_settings()
+    failed: list[bool] = []
+
+    after_the_call(
+        monkeypatch,
+        lambda: at_the_save_of(
+            monkeypatch,
+            ".json",
+            lambda: failed.append(True),
+            after=True,
+            failure=failure,
+        ),
+    )
+
+    assert main(["7"], settings) == code
+
+    out = capsys.readouterr().out
+    assert failed == [True]  # The save did fail, after the record was in place.
+    assert "result=completed" in out
+    assert list(work_parent.iterdir()) == []

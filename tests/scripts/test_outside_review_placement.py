@@ -17,7 +17,16 @@ from test_outside_review import (
     replace_results,
     words,
 )
+from test_outside_review_answer import (
+    STOPS,
+    assert_answer_named,
+    fail_one_read,
+    fallback_line,
+    stop_on_entry,
+    stop_the_print,
+)
 
+import outside_review
 import outside_review_store
 from outside_review import main
 
@@ -281,3 +290,181 @@ def test_an_interrupt_while_the_moved_folder_is_located_exits_130(
     out = capsys.readouterr().out
     assert_warned(out, moved, "unknown")
     assert_report(out, repo, behaviour)
+
+
+@pytest.mark.parametrize("stop", ["interrupt", "error"])
+@pytest.mark.parametrize("where", ["inside", "outside", "unknown"])
+@pytest.mark.parametrize("behaviour", [ANSWERED, FAILED], ids=["answer", "failed call"])
+def test_the_fallback_line_repeats_the_warning_about_a_moved_folder(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: dict[str, Any],
+    where: str,
+    stop: str,
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    moved = (repo.root if where == "inside" else settings.state) / "moved"
+    error, code = STOPS[stop]
+    stopped: list[list[str]] = []
+
+    def move() -> None:
+        replace_results(settings, None, moved)
+        if where == "unknown":
+            denied = raising(PermissionError(errno.EACCES, "denied"))
+            monkeypatch.setattr(outside_review_store, "opened_within", denied)
+        stopped.append(stop_the_print(monkeypatch, "no longer in place", error))
+
+    after_the_call(monkeypatch, move)
+
+    assert main(["7"], settings) == code
+
+    out = capsys.readouterr().out
+    [lines] = stopped
+    assert len(lines) == 1  # The line of the report was stopped.
+    line = fallback_line(out)
+    assert "the results folder is no longer in place" in line
+    assert "was not checked" not in line
+    assert_warned(line, moved, where)
+    if behaviour == ANSWERED:
+        assert_answer_named(out, repo, work_parent)
+
+
+@pytest.mark.parametrize("stop", ["interrupt", "error"])
+@pytest.mark.parametrize("behaviour", [ANSWERED, FAILED], ids=["answer", "failed call"])
+def test_the_fallback_line_says_a_folder_could_not_be_checked(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: dict[str, Any],
+    stop: str,
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    error, code = STOPS[stop]
+    stopped: list[list[str]] = []
+
+    def break_the_check() -> None:
+        failing = raising(OSError(errno.EIO, "io"))
+        monkeypatch.setattr(outside_review_store, "check_result_places", failing)
+        stopped.append(stop_the_print(monkeypatch, "could not be checked", error))
+
+    after_the_call(monkeypatch, break_the_check)
+
+    assert main(["7"], settings) == code
+
+    out = capsys.readouterr().out
+    [lines] = stopped
+    assert len(lines) == 1  # The line of the report was stopped.
+    line = fallback_line(out)
+    assert "could not be checked" in line
+    assert "was not checked" not in line
+    assert f"{run_name(settings.state / 'results')}.*" in line
+    assert "do not commit" in line
+    if behaviour == ANSWERED:
+        assert_answer_named(out, repo, work_parent)
+
+
+@pytest.mark.parametrize("stop", ["interrupt", "error"])
+@pytest.mark.parametrize("behaviour", [ANSWERED, FAILED], ids=["answer", "failed call"])
+def test_the_fallback_line_names_the_run_when_the_folder_was_found_in_place(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: dict[str, Any],
+    stop: str,
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    error, code = STOPS[stop]
+    wanted = "not run: "
+    if behaviour == ANSWERED:
+        wanted = "the answer was not checked"
+        monkeypatch.setattr(outside_review, "judge_answer", raising(OSError(errno.EIO, "io")))
+    stopped = stop_the_print(monkeypatch, wanted, error)
+
+    assert main(["7"], settings) == code
+
+    out = capsys.readouterr().out
+    assert len(stopped) == 1  # The line of the report was stopped.
+    line = fallback_line(out)
+    assert f"{run_name(settings.state / 'results')}.*" in line
+    assert "do not commit" in line
+    if behaviour == ANSWERED:
+        assert_answer_named(out, repo, work_parent)
+
+
+@pytest.mark.parametrize("stop", ["interrupt", "error"])
+@pytest.mark.parametrize("behaviour", [ANSWERED, FAILED], ids=["answer", "failed call"])
+def test_the_fallback_line_names_the_run_when_the_folder_was_not_looked_at(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    behaviour: dict[str, Any],
+    stop: str,
+) -> None:
+    codex.behave(**behaviour)
+    settings = make_settings()
+    moved = repo.root / "moved"
+    error, code = STOPS[stop]
+    stopped: list[list[bool]] = []
+
+    def move() -> None:
+        replace_results(settings, None, moved)
+        stopped.append(stop_on_entry(monkeypatch, error))
+
+    after_the_call(monkeypatch, move)
+
+    assert main(["7"], settings) == code
+
+    out = capsys.readouterr().out
+    assert stopped == [[True]]  # The report was stopped before it looked at the folder.
+    line = fallback_line(out)
+    assert "the results folder was not checked" in line
+    assert f"{run_name(moved)}.*" in line
+    assert "do not commit" in line
+    if behaviour == ANSWERED:
+        assert_answer_named(out, repo, work_parent)
+
+
+def test_the_fallback_line_of_a_failed_call_keeps_and_names_its_answer(
+    make_settings: Make,
+    codex: Any,
+    repo: Any,
+    work_parent: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(**ANSWERED)
+    settings = make_settings()
+    moved = repo.root / "moved"
+    unread = fail_one_read(monkeypatch, "events.jsonl")
+    stopped: list[list[str]] = []
+
+    def move() -> None:
+        replace_results(settings, None, moved)
+        stopped.append(stop_the_print(monkeypatch, "not run: ", KeyboardInterrupt))
+
+    after_the_call(monkeypatch, move)
+
+    assert main(["7"], settings) == 130
+
+    out = capsys.readouterr().out
+    assert unread == [True]
+    [lines] = stopped
+    assert len(lines) == 1  # The line of the failed call was stopped.
+    assert_warned(fallback_line(out), moved, "inside")
+    assert_answer_named(out, repo, work_parent)
