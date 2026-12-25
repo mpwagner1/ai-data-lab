@@ -519,3 +519,8 @@
 | 2026-12-24 | #246 | drake | Sonnet | Fix round 1: failing tests dispatched, local only. |
 | 2026-12-24 | #246 | drake | Sonnet | Fix round 1: 49 failing test cases and 14 guards (be8f09c), local only; the new point is real. |
 | 2026-12-24 | #246 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
+| 2026-12-24 | #246 | grayson | Sonnet | Fix round 1 pushed (6dbedb8); 1745 tests pass, CI and CodeQL green. |
+| 2026-12-24 | #246 | damian | Sonnet | PR 247 at 6dbedb8: PASS, leftover candidates only. |
+| 2026-12-24 | #246 | red-hood | Sonnet | PR 247 at 6dbedb8: PASS, agreed on the leftover candidates. |
+| 2026-12-25 | #246 | owner | - | The leftovers are fixed in PR 247 too, not in the cleanup story. |
+| 2026-12-25 | #246 | drake | Sonnet | Fix round 2: failing tests dispatched, local only. |
