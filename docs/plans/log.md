@@ -517,3 +517,5 @@
 | 2026-12-24 | #246 | damian | Sonnet | Independent rating of the new leads and the corrected plan dispatched. |
 | 2026-12-24 | #246 | damian | Sonnet | Rated the new leads: all Low; 3 corrections to the plan, 1 new point to test. |
 | 2026-12-24 | #246 | drake | Sonnet | Fix round 1: failing tests dispatched, local only. |
+| 2026-12-24 | #246 | drake | Sonnet | Fix round 1: 49 failing test cases and 14 guards (be8f09c), local only; the new point is real. |
+| 2026-12-24 | #246 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
