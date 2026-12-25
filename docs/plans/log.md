@@ -513,3 +513,5 @@
 | 2026-12-24 | #246 | owner | - | Rated the finding that Codex called High as Low; the fix may go into PR 247. |
 | 2026-12-24 | #246 | drake | Sonnet | All 3 new leads reproduced, 2 of them also on main; nothing committed. |
 | 2026-12-24 | #246 | red-hood | Sonnet | Rating of the new leads and the fix plan dispatched. |
+| 2026-12-24 | #246 | red-hood | Sonnet | Rated the 3 new leads Low; corrections to the fix plan. |
+| 2026-12-24 | #246 | damian | Sonnet | Independent rating of the new leads and the corrected plan dispatched. |
