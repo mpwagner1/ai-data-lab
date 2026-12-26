@@ -44,7 +44,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
-    "sqlfluff>=4.5.0",
+    "sqlfluff>=4.6.1",
     "types-pyyaml>=6.0.12.20261206",
 ]
 
