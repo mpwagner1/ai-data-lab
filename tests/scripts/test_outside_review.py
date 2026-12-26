@@ -158,7 +158,13 @@ def test_a_file_beside_the_script_never_runs(tmp_path: Path, name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["outside_review_source", "outside_review_codex", "outside_review_store"]
+    "name",
+    [
+        "outside_review_source",
+        "outside_review_codex",
+        "outside_review_store",
+        "outside_review_report",
+    ],
 )
 def test_a_planted_cache_file_never_runs(tmp_path: Path, name: str) -> None:
     scripts = script_copy(tmp_path)

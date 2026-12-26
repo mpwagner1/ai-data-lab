@@ -51,10 +51,11 @@ if __name__ == "__main__":
         source = KEPT[f"scripts/{name}.py"] = path.read_bytes()
         exec(compile(source, str(path), "exec"), module.__dict__)
 
-    # In this order: the others import the first.
+    # In this order: each imports only earlier ones.
     _load("outside_review_source")
     _load("outside_review_codex")
     _load("outside_review_store")
+    _load("outside_review_report")
 else:
     # Imported by a test, which says itself what was loaded.
     KEPT = {}
@@ -70,6 +71,17 @@ from outside_review_codex import (
     judge_answer,
     prove_sandbox,
     review,
+)
+from outside_review_report import (
+    Call,
+    Stop,
+    after_answer,
+    clean_up,
+    completed,
+    failed_call,
+    has_content,
+    report,
+    say,
 )
 from outside_review_source import (
     PINNED_FILES,
@@ -199,161 +211,6 @@ def reserve_record(settings: Settings, pr: PullRequest) -> RunRecord:
     raise NotRun("no unused name for the run record")
 
 
-class Stop(Exception):
-    """A run that called codex and did not end well. It has been reported; cleanup is left."""
-
-    def __init__(self, code: int) -> None:
-        super().__init__()
-        self.code = code
-
-
-@dataclass
-class Call:
-    """The run's one call to codex, as far as is needed when the run stops."""
-
-    # Set just before codex is called. From then on an answer there is kept.
-    answer: Path | None = None
-    # Set once the answer is refused, or confirmed as saved.
-    release: bool = False
-    # What to say about this run's files if the run stops before its own line.
-    files: str = ""
-
-    def folder_problem(self, run: RunRecord) -> tuple[str | None, bool]:
-        """Look at the results folder, and keep what was found for a later line."""
-        problem, interrupted = run.folder_problem()
-        self.files = problem or f"do not commit files of this run, named {run.name}.*"
-        return problem, interrupted
-
-    def kept(self) -> Path | None:
-        """The answer to leave on disk and to name, if there is one."""
-        if self.answer is None or self.release or not has_content(self.answer):
-            return None
-        return self.answer
-
-
-def say(line: str) -> None:
-    """Print a line. A terminal that has gone away must not stop what comes after."""
-    with suppress(OSError):
-        print(line, flush=True)
-
-
-def describe(error: BaseException) -> str:
-    """The reason to show. The message of an unexpected error could carry content."""
-    if isinstance(error, NotRun):
-        return str(error)
-    if isinstance(error, KeyboardInterrupt):
-        return "interrupted"
-    return f"unexpected {type(error).__name__}"
-
-
-def exit_code(error: BaseException) -> int:
-    return 130 if isinstance(error, KeyboardInterrupt) else 1
-
-
-def record_result(run: RunRecord) -> tuple[str, bool]:
-    """The result that the record on disk gives, and whether an interrupt cut the read short.
-
-    Never raises: the caller has yet to report.
-    """
-    try:
-        return run.read_result(), False
-    except BaseException as error:
-        return "unknown", isinstance(error, KeyboardInterrupt)
-
-
-def failed_call(run: RunRecord, error: BaseException, call: Call, out: Path) -> Stop:
-    """Record and report a call that gave no accepted answer."""
-    reason = str(error) if isinstance(error, NotRun) else type(error).__name__
-    code = exit_code(error)
-    try:
-        run.save({"result": "not_run", "reason": reason}, None, out, MAX_EVENT_BYTES)
-    except KeyboardInterrupt:
-        code = 130
-    except Exception:
-        pass  # The line below says what the record reads.
-    notes = {"not_run": "see the record", "sent": 'the record still reads "sent"'}
-    result, read_interrupted = record_result(run)
-    note = notes.get(result, 'the record may still read "sent"')
-    where = f"{note}: record={run.file('.json')}"
-    problem, interrupted = call.folder_problem(run)
-    if problem is not None:
-        where = f"the record is not named; {problem}"
-    if read_interrupted or interrupted:
-        code = 130
-    answer = call.kept()
-    if answer is not None:
-        where = f"{where}; answer={answer}"
-    say(f"not run: {describe(error)}; codex was called; {where}")
-    return Stop(code)
-
-
-def completed(verdict: str) -> dict[str, object]:
-    return {"result": "completed", "verdict": verdict}
-
-
-def saved_as_meant(run: RunRecord, verdict: str, answer: str) -> bool:
-    """Whether the findings and the final record are, byte for byte, what was to be written."""
-    record = encode_record(run.facts, completed(verdict))
-    return run.holds(".md", answer.encode("utf-8")) and run.holds(".json", record)
-
-
-def after_answer(
-    run: RunRecord, error: BaseException, call: Call, answer: str | None, verdict: str | None
-) -> Stop:
-    """Report what became of an answer when something went wrong after codex gave it."""
-    code = exit_code(error)
-    written = verdict is not None and answer is not None and saved_as_meant(run, verdict, answer)
-    folder, interrupted = call.folder_problem(run)
-    if interrupted:
-        code = 130
-    if written and folder is None:
-        say(f"result=completed verdict={verdict} findings={run.file('.md')}")
-        call.release = True
-        return Stop(code)
-    problem = "its result could not be saved"
-    if written:
-        problem = "its result, though written, is not confirmed"
-    if verdict is None:
-        problem = "the answer was not checked"
-    if folder is not None:
-        problem = f"{problem}; {folder}"
-    say(with_answer(f"codex was called, but {problem}", call))
-    return Stop(code)
-
-
-def with_answer(line: str, call: Call) -> str:
-    """The line, with the advice to move the answer if one is kept."""
-    answer = call.kept()
-    if answer is None:
-        return line
-    return f"{line}; a temporary folder can be cleared, so move the answer: answer={answer}"
-
-
-def has_content(path: Path) -> bool:
-    """Whether there is, or for all that can be told may be, something in this file."""
-    try:
-        return path.stat().st_size > 0
-    except FileNotFoundError:
-        return False
-    except OSError:
-        return True
-
-
-def keep_only(work: Path, answer: Path) -> None:
-    """Remove everything in the work folder but the answer file, which is left owner-only."""
-    with suppress(OSError):
-        answer.chmod(0o600)
-    for folder in (work, answer.parent):
-        for entry in folder.iterdir():
-            if entry in (answer, answer.parent):
-                continue
-            if entry.is_dir() and not entry.is_symlink():
-                shutil.rmtree(entry, ignore_errors=True)
-                continue
-            with suppress(OSError):
-                entry.unlink()
-
-
 def build_prompt(template: str, pr: PullRequest, diff: Diff, marker: str) -> str:
     """Fill the template's placeholders with the commits, the marker and the diff."""
     values = {
@@ -422,31 +279,6 @@ def review_in(settings: Settings, source: Source, number: int, work: Path, call:
     marker = secrets.token_hex(16)
     prompt = build_prompt(template, pr, diff, marker)
     recorded_review(settings, settings.codex, pr, work, prompt, marker, call)
-
-
-def report(error: BaseException, call: Call) -> int:
-    """Print why the run stopped, where nothing nearer to the fault has."""
-    if call.answer is None:
-        say(f"not run: {describe(error)}")
-        return exit_code(error)
-    line = f"codex was called, then the run stopped: {describe(error)}; {call.files}"
-    say(with_answer(line, call))
-    return exit_code(error)
-
-
-def clean_up(work: Path, keep: Path | None, code: int) -> int:
-    """Remove the work folder, all but an answer to keep. Return the run's exit code."""
-    try:
-        # Only the folder that start() made.
-        if keep is None:
-            shutil.rmtree(work)
-        else:
-            keep_only(work, keep)
-    except (Exception, KeyboardInterrupt) as error:
-        undone = "removed" if keep is None else "emptied"
-        say(f"the work folder could not be {undone}: {work}")
-        return 130 if isinstance(error, KeyboardInterrupt) else code
-    return code
 
 
 def start(argv: list[str], settings: Settings, call: Call) -> int:

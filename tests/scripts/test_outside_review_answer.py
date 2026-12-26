@@ -20,6 +20,7 @@ from test_outside_review import (
 )
 
 import outside_review
+import outside_review_report
 from outside_review import main
 
 
@@ -33,9 +34,9 @@ def assert_answer_named(out: str, repo: Any, work_parent: Path) -> None:
     assert "SECRET-FINDING-TEXT" not in out
 
 
-def interrupt_once(monkeypatch: pytest.MonkeyPatch, name: str) -> list[bool]:
-    """Make the next call of this function of the script raise KeyboardInterrupt."""
-    real = getattr(outside_review, name)
+def interrupt_once(monkeypatch: pytest.MonkeyPatch, module: Any, name: str) -> list[bool]:
+    """Make the next call of this function, as `module` looks it up, raise KeyboardInterrupt."""
+    real = getattr(module, name)
     done: list[bool] = []
 
     def interrupted(*args: Any, **kwargs: Any) -> Any:
@@ -44,7 +45,7 @@ def interrupt_once(monkeypatch: pytest.MonkeyPatch, name: str) -> list[bool]:
             raise KeyboardInterrupt
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(outside_review, name, interrupted)
+    monkeypatch.setattr(module, name, interrupted)
     return done
 
 
@@ -66,7 +67,11 @@ def interrupt_the_print(monkeypatch: pytest.MonkeyPatch, wanted: str, when: str)
     return done
 
 
-@pytest.mark.parametrize("second", ["exit_code", "has_content"])
+@pytest.mark.parametrize(
+    ("module", "second"),
+    [(outside_review_report, "exit_code"), (outside_review, "has_content")],
+    ids=["exit_code", "has_content"],
+)
 def test_a_second_interrupt_keeps_and_names_the_answer(
     make_settings: Make,
     codex: Any,
@@ -74,6 +79,7 @@ def test_a_second_interrupt_keeps_and_names_the_answer(
     work_parent: Path,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    module: Any,
     second: str,
 ) -> None:
     codex.behave(answer=ANSWER)
@@ -83,7 +89,7 @@ def test_a_second_interrupt_keeps_and_names_the_answer(
 
     def judging(*args: Any) -> str:
         first.append(True)
-        seconds.append(interrupt_once(monkeypatch, second))
+        seconds.append(interrupt_once(monkeypatch, module, second))
         raise KeyboardInterrupt
 
     monkeypatch.setattr(outside_review, "judge_answer", judging)
@@ -193,7 +199,7 @@ def test_an_interrupt_while_a_failed_call_is_reported_still_says_codex_was_calle
 
     def arm() -> None:
         if moment == "on entry":
-            done.append(interrupt_once(monkeypatch, "exit_code"))
+            done.append(interrupt_once(monkeypatch, outside_review_report, "exit_code"))
             return
         done.append(interrupt_the_print(monkeypatch, "codex was called", moment.split()[0]))
 
@@ -406,7 +412,7 @@ def stop_the_print(
 
 def stop_on_entry(monkeypatch: pytest.MonkeyPatch, error: type[BaseException]) -> list[bool]:
     """Raise once from the first thing that a report after the call does."""
-    real = outside_review.exit_code
+    real = outside_review_report.exit_code
     stopped: list[bool] = []
 
     def stopping(cause: BaseException) -> int:
@@ -415,7 +421,7 @@ def stop_on_entry(monkeypatch: pytest.MonkeyPatch, error: type[BaseException]) -
             raise error
         return real(cause)
 
-    monkeypatch.setattr(outside_review, "exit_code", stopping)
+    monkeypatch.setattr(outside_review_report, "exit_code", stopping)
     return stopped
 
 
