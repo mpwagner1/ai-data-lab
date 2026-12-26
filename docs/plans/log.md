@@ -496,3 +496,33 @@
 | 2026-12-24 | #244 | damian | Sonnet | Rated the leads independently: same result, plus 2 corrections to the planned fix. |
 | 2026-12-24 | #244 | drake | Sonnet | Fix round 1: 6 failing test cases, helper corrected (829d03b), local only. |
 | 2026-12-24 | #244 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
+| 2026-12-24 | #244 | grayson | Sonnet | Fix round 1 pushed (b94558c); 1644 tests pass, CI and CodeQL green. |
+| 2026-12-24 | #244 | damian | Sonnet | PR 245 at b94558c: PASS, no new findings. |
+| 2026-12-24 | #244 | red-hood | Sonnet | PR 245 at b94558c: PASS, 1 wording point, corrected in the PR description. |
+| 2026-12-24 | #244 | owner | - | PR 245 merged; AB#131 closed. |
+| 2026-12-24 | #246 | owner | - | Started AB#139 (outside review script, Low). |
+| 2026-12-24 | #246 | drake | Sonnet | Failing tests dispatched, local only. |
+| 2026-12-24 | #246 | drake | Sonnet | 30 failing test cases and 2 guards written (fbc6305), local only. |
+| 2026-12-24 | #246 | grayson | Sonnet | Build dispatched: fix and tests in one draft PR. |
+| 2026-12-24 | #246 | grayson | Sonnet | Draft PR 247 opened (f349c9b); 1678 tests pass, CI and CodeQL green. |
+| 2026-12-24 | #246 | damian | Sonnet | PR 247 at f349c9b: FAIL, Low findings only. |
+| 2026-12-24 | #246 | owner | - | All of damian's findings are fixed in PR 247, not in the cleanup story. |
+| 2026-12-24 | #246 | red-hood | Sonnet | PR 247 at f349c9b: FAIL, Low findings only. |
+| 2026-12-24 | #246 | owner (Codex) | codex-cli 0.172.0 | PR 247 at f349c9b: completed, 5 leads, 2 already known, 3 new. |
+| 2026-12-24 | #246 | drake | Sonnet | Reproduction of the 3 new leads dispatched, outside the repo. |
+| 2026-12-24 | #246 | owner | - | Rated the finding that Codex called High as Low; the fix may go into PR 247. |
+| 2026-12-24 | #246 | drake | Sonnet | All 3 new leads reproduced, 2 of them also on main; nothing committed. |
+| 2026-12-24 | #246 | red-hood | Sonnet | Rating of the new leads and the fix plan dispatched. |
+| 2026-12-24 | #246 | red-hood | Sonnet | Rated the 3 new leads Low; corrections to the fix plan. |
+| 2026-12-24 | #246 | damian | Sonnet | Independent rating of the new leads and the corrected plan dispatched. |
+| 2026-12-24 | #246 | damian | Sonnet | Rated the new leads: all Low; 3 corrections to the plan, 1 new point to test. |
+| 2026-12-24 | #246 | drake | Sonnet | Fix round 1: failing tests dispatched, local only. |
+| 2026-12-24 | #246 | drake | Sonnet | Fix round 1: 49 failing test cases and 14 guards (be8f09c), local only; the new point is real. |
+| 2026-12-24 | #246 | grayson | Sonnet | Fix round 1 dispatched: all findings together. |
+| 2026-12-24 | #246 | grayson | Sonnet | Fix round 1 pushed (6dbedb8); 1745 tests pass, CI and CodeQL green. |
+| 2026-12-24 | #246 | damian | Sonnet | PR 247 at 6dbedb8: PASS, leftover candidates only. |
+| 2026-12-24 | #246 | red-hood | Sonnet | PR 247 at 6dbedb8: PASS, agreed on the leftover candidates. |
+| 2026-12-25 | #246 | owner | - | The leftovers are fixed in PR 247 too, not in the cleanup story. |
+| 2026-12-25 | #246 | drake | Sonnet | Fix round 2: failing tests dispatched, local only. |
+| 2026-12-25 | #246 | drake | Sonnet | Fix round 2: 28 failing test cases and 3 guards (859e41a), local only. |
+| 2026-12-25 | #246 | grayson | Sonnet | Fix round 2 dispatched: all remaining points together. |
