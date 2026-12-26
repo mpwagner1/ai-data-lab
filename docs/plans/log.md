@@ -533,3 +533,7 @@
 | 2026-12-25 | #246 | owner | - | PR 247 merged; AB#139 closed. |
 | 2026-12-26 | #248 | owner | - | Plan 2026-12-25-outside-review-cleanup approved: points 10, 11 and 12 accepted as they are, one PR for everything. |
 | 2026-12-26 | #248 | grayson | Sonnet | Task 1 dispatched: move the reporting and cleanup code to its own module, local commit only. |
+| 2026-12-26 | #248 | grayson | Sonnet | Task 1 done (34096ca), local only: outside_review.py is at 328 lines; 591 related tests pass. Alfred checked the diff: a pure move. |
+| 2026-12-26 | #248 | drake | Sonnet | Task 2 dispatched: failing tests, local only. |
+| 2026-12-26 | #248 | drake | Sonnet | Task 2 done (2a6c350), local only: 32 failing test cases, every point to fix has one; point 1 confirmed as already fixed. |
+| 2026-12-26 | #248 | grayson | Sonnet | Task 3 dispatched: fixes, guide, review rule, draft PR. |
