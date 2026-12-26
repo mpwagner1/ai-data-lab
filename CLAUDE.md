@@ -84,7 +84,7 @@ The four stages, who starts each and what is not in place yet: [`docs/REVIEW.md`
 - PRs stay draft until stages 1-3 are done; stage 3 is not done when escalated to Needs Michael.
 - After each merge, `alfred` leaves a short handoff note on the next story and I type `/clear`.
 - `damian` and `red-hood` review every PR, except a documentation PR, which gets only `damian`; if unsure, both review.
-- Each fix round gets one recheck, by `damian`; `red-hood` returns only if the fix touches security or a finding of his, or if a finding may be a security finding (on a documentation PR too).
+- Each fix round gets one recheck, by `damian`; `red-hood` returns only if the fix touches security or a finding of his, or if a finding may be a security finding (on a documentation PR too). Every finding in an area on the "touches security" list counts as such.
 - At most one combined wording fix per round.
 - Rare, minor leftovers go into one shared cleanup story once the reviewers pass; they still get fixed, together.
 - The full test suite runs once for the first pass and once per fix round, by the builder (`grayson`, or `lucius` when he builds), plus CI; everyone else runs only the related tests.

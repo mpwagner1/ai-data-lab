@@ -84,9 +84,10 @@ number to be typed again.
 
 It refuses, before anything is sent, unless all of this holds: `CLAUDECODE` is not set; no OpenAI
 or Codex API key variable is set; `AGENTS.md` and `AGENTS.override.md` in the Codex home are
-missing or empty; the state folder (the one the results are saved under, named below) and its
-`results` folder are not inside the checkout, whether directly, through a link or under a name in
-another letter case; the `results` folder is not a link to anywhere; `origin` is this repository;
+missing or empty; the state folder (the one the results are saved under, named below) can be
+checked; it and its `results` folder are not inside the checkout, whether directly, through a link
+or under a name in another letter case; the `results` folder is not a link to anywhere; `origin` is
+this repository;
 `HEAD` is a commit on `main`; `scripts/` has no changed, extra or untracked file (Python's
 `__pycache__` folders and ignored `.DS_Store` files aside); the script and prompt equal the ones on
 `main`; the PR is open and not from a fork; the size limits are met; no changed path is a file on
@@ -116,15 +117,40 @@ named `<name>.*`, may be in the folder it was moved to, says whether that folder
 checkout (or that you have to check that yourself), and says not to commit them. It deletes nothing
 there. If the folder could not be checked, the script says so, and says not to commit them. If the
 run stops before the script can print its usual line, a shorter line names the files as
-`<name>.*`, says not to commit them, and repeats a warning already found about the folder. If the
-folder had not been looked at yet, that line says that the `results` folder was not checked.
+`<name>.*` and says not to commit them. It repeats a warning about the folder if the script
+already had one. Without a warning, it does not say whether the folder was checked.
 
-The answer is kept from the moment Codex is called, unless it was refused, there is none (or it is
-empty), or the result was confirmed as saved. A kept answer is in a temporary folder, from which the
-script removes everything else as far as it can. Only a kept answer is named, as `answer=<path>` in
-the script's output, also on a "not run" line. That folder can be cleared, so move the answer
-elsewhere. Once Codex has been called, the output says so. A "not run" line then names the record,
-or says why it does not. A work folder that could not be removed is printed too.
+If the findings were saved but a later file was not, the script also names the findings file. It
+does so only if the `results` folder is in place and the file holds exactly the answer. After the
+success line, an interrupt or error never takes the result back and never prints a second result
+line. A later line about the result only says that it was saved, and where. An interrupt then gives
+exit code 130.
+
+Codex writes its answer into a temporary folder. The script removes the answer only when:
+
+- the result is confirmed as saved;
+- there is no answer, or it is empty; or
+- the run or the answer is refused. Refused means one of these:
+  - a timeout;
+  - a non-zero exit, a usage limit included;
+  - an event log over its size limit;
+  - error output over its size limit (it is read only after a non-zero exit);
+  - Codex reported an error;
+  - a declined action;
+  - the run did not complete;
+  - an answer that is over its size limit, is only whitespace, repeats the diff marker, has a
+    missing or malformed verdict, names another commit or says `NOT_REVIEWED`.
+
+In every other case the answer is kept, for example after a read error, a save error, a moved
+folder or Ctrl+C. The script then removes everything else in the temporary folder as far as it can.
+Only a kept answer is named, as `answer=<path>`, also on a "not run" line. That folder can be
+cleared, so move the answer elsewhere. A work folder that could not be removed is printed too. An
+interrupt just as the cleanup starts can still leave that folder behind, and more than one can
+leave it without a line that names it.
+
+Once the script calls Codex, its output says that Codex was called. The exception is a Codex
+program that cannot start: the line says "not run" with the reason, and does not say that Codex was
+called. A "not run" line after this step names the record, or says why it does not.
 
 What is proven about the sandbox, for codex-cli 0.172.0 on macOS only, with a stand-in model
 server and made-up data: `codex exec` applies the permissions profile the script builds, accepts
@@ -188,9 +214,10 @@ afterwards.
    finding of his, or for a [possible security finding](#rules). A fix **touches security** when it
    changes any of these: something on the routed list under [Stages](#stages); a document with rules
    of the kind named under [Who reviews](#who-reviews); logging or error messages; error handling in
-   a check; file paths, or file reads and writes; reruns or concurrency. This only decides whether
-   red-hood returns; it does not make a PR routed. damian says in each recheck report whether the
-   fix touches security, alfred checks that too, and if unsure, red-hood returns.
+   a check; file paths, or file reads and writes; reruns or concurrency. The same list decides which
+   findings always count as [possible security findings](#rules). It does not make a PR routed.
+   damian says in each recheck report whether the fix touches security, alfred checks that too, and
+   if unsure, red-hood returns.
 
 For security findings, the test and the fix are committed and pushed together, and only for Medium
 or Low ones. For a Critical or High security finding, including on a PR that is already open, commit
@@ -287,9 +314,10 @@ After each merge, alfred leaves a short handoff note on the next story and the o
 - To **agree** that a finding is a leftover or an older problem takes damian, and red-hood if he has
   seen the finding, each in a report that names it. An outside tool, the builder and alfred never
   count. The exception is a **possible security finding**: one that any source calls a security
-  finding, or where there is doubt. Both damian and red-hood must then say whether it is one, how
-  severe it is and whether it is an older problem, and red-hood returns for that, on a documentation
-  PR too.
+  finding, or where there is doubt. A finding in any area on the [touches security](#3-fixes) list
+  counts as doubtful, so red-hood always sees it. Both damian and red-hood must then say whether it
+  is one, how severe it is and whether it is an older problem, and red-hood returns for that, on a
+  documentation PR too. Once both have agreed, it may still be a leftover or an older problem.
 - Codex, Gemini and CodeQL findings are leads, not verdicts: each is reproduced, or not, as above.
 - If CodeQL blocks a merge on a `SPECULATIVE` finding, the owner decides what to do, for example
   by dismissing the alert with a reason; an agent never dismisses an alert.
