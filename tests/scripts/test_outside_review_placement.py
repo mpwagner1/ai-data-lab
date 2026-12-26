@@ -433,8 +433,8 @@ def test_the_fallback_line_names_the_run_when_the_folder_was_not_looked_at(
     out = capsys.readouterr().out
     assert stopped == [[True]]  # The report was stopped before it looked at the folder.
     line = fallback_line(out)
-    # With an answer, the save has already seen the move. A failed call is stopped before it.
-    assert ("the results folder was not checked" in line) == (behaviour == FAILED)
+    # A save may already have seen the move, so the line claims nothing about a check.
+    assert "was not checked" not in line
     assert f"{run_name(moved)}.*" in line
     assert "do not commit" in line
     if behaviour == ANSWERED:

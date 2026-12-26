@@ -4,6 +4,7 @@ Used by outside_review.py. The message of an unexpected error is never printed: 
 content.
 """
 
+import os
 import shutil
 from contextlib import suppress
 from dataclasses import dataclass
@@ -28,6 +29,10 @@ class Call:
 
     # Set just before codex is called. From then on an answer there is kept.
     answer: Path | None = None
+    # Cleared if the program could not be started after all.
+    started: bool = True
+    # The findings file, set just before the success line is printed.
+    saved: Path | None = None
     # Set once the answer is refused, or confirmed as saved.
     release: bool = False
     # What to say about this run's files if the run stops before its own line.
@@ -41,7 +46,7 @@ class Call:
 
     def kept(self) -> Path | None:
         """The answer to leave on disk and to name, if there is one."""
-        if self.answer is None or self.release or not has_content(self.answer):
+        if self.answer is None or self.release or self.saved or not has_content(self.answer):
             return None
         return self.answer
 
@@ -98,7 +103,8 @@ def failed_call(run: RunRecord, error: BaseException, call: Call, out: Path) -> 
     answer = call.kept()
     if answer is not None:
         where = f"{where}; answer={answer}"
-    say(f"not run: {describe(error)}; codex was called; {where}")
+    called = "codex was called; " if call.started else ""
+    say(f"not run: {describe(error)}; {called}{where}")
     return Stop(code)
 
 
@@ -112,6 +118,14 @@ def saved_as_meant(run: RunRecord, verdict: str, answer: str) -> bool:
     return run.holds(".md", answer.encode("utf-8")) and run.holds(".json", record)
 
 
+def succeeded(call: Call, verdict: str, findings: Path) -> None:
+    """Print the success line. Nothing printed later may take it back."""
+    # Marked first: an interrupt can come as soon as the line is out.
+    call.saved = findings
+    say(f"result=completed verdict={verdict} findings={findings}")
+    call.release = True
+
+
 def after_answer(
     run: RunRecord, error: BaseException, call: Call, answer: str | None, verdict: str | None
 ) -> Stop:
@@ -122,8 +136,7 @@ def after_answer(
     if interrupted:
         code = 130
     if written and folder is None:
-        say(f"result=completed verdict={verdict} findings={run.file('.md')}")
-        call.release = True
+        succeeded(call, verdict, run.file(".md"))
         return Stop(code)
     problem = "its result could not be saved"
     if written:
@@ -132,6 +145,8 @@ def after_answer(
         problem = "the answer was not checked"
     if folder is not None:
         problem = f"{problem}; {folder}"
+    elif answer is not None and run.holds(".md", answer.encode("utf-8")):
+        problem = f"{problem}; the findings themselves were saved: findings={run.file('.md')}"
     say(with_answer(f"codex was called, but {problem}", call))
     return Stop(code)
 
@@ -157,7 +172,12 @@ def has_content(path: Path) -> bool:
 def keep_only(work: Path, answer: Path) -> None:
     """Remove everything in the work folder but the answer file, which is left owner-only."""
     with suppress(OSError):
-        answer.chmod(0o600)
+        # Follows no link, and does not wait on a pipe.
+        descriptor = os.open(answer, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
     for folder in (work, answer.parent):
         for entry in folder.iterdir():
             if entry in (answer, answer.parent):
@@ -171,11 +191,15 @@ def keep_only(work: Path, answer: Path) -> None:
 
 def report(error: BaseException, call: Call) -> int:
     """Print why the run stopped, where nothing nearer to the fault has."""
+    if call.saved:
+        # The result has been reported; this only says where it is, in case that line was cut.
+        say(f"{describe(error)} after the result was saved: findings={call.saved}")
+        return exit_code(error)
     if call.answer is None:
         say(f"not run: {describe(error)}")
         return exit_code(error)
-    line = f"codex was called, then the run stopped: {describe(error)}; {call.files}"
-    say(with_answer(line, call))
+    what = "codex was called" if call.started else "not run: codex could not start"
+    say(with_answer(f"{what}, then the run stopped: {describe(error)}; {call.files}", call))
     return exit_code(error)
 
 

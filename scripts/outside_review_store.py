@@ -49,6 +49,14 @@ def check_result_places(state: Path, root: Path) -> None:
         raise NotRun("the results folder is inside the repository")
 
 
+def check_state_folder(state: Path, root: Path) -> None:
+    """The first check of a run: a folder that cannot be looked at is refused with a reason."""
+    try:
+        check_result_places(state, root)
+    except OSError:
+        raise NotRun("the state folder cannot be checked") from None
+
+
 def results_folder(state: Path, root: Path) -> int:
     """Make the results folder if needed, owner-only, and open it. The caller closes it."""
     # Checked again here: the folder can have been replaced since the run started.
@@ -67,6 +75,9 @@ def results_folder(state: Path, root: Path) -> int:
     finally:
         os.close(parent)
     try:
+        # Checked as opened, before anything about it is changed.
+        if opened_within(folder, root):
+            raise NotRun("the results folder is inside the repository")
         os.fchmod(folder, 0o700)
     except BaseException:
         os.close(folder)

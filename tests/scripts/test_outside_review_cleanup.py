@@ -373,3 +373,20 @@ def test_an_interrupt_as_the_cleanup_starts_cleans_or_names_the_work_folder(
     # The folder itself, not only a file inside it.
     named = re.search(re.escape(str(work)) + r"(?![\w/-])", out) is not None
     assert cleaned or named, f"the work folder is neither cleaned nor named: {out!r}"
+
+
+def test_an_interrupted_report_of_an_unstarted_codex_does_not_say_it_was_called(
+    make_settings: Make,
+    codex: Any,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    break_codex_after_the_proof(monkeypatch, codex, "gone")
+    done = interrupt_once(monkeypatch, outside_review_report, "record_result")
+
+    assert main(["7"], make_settings()) == 130
+
+    assert done == [True]  # The interrupt did happen.
+    out = capsys.readouterr().out
+    assert "codex could not start" in words(out)
+    assert "codex was called" not in words(out)

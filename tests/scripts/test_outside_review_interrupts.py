@@ -467,3 +467,18 @@ def test_guard_the_answer_stays_when_a_save_fails_and_the_report_is_interrupted(
     assert main(["7"], settings) == 130
 
     assert_answer_named(capsys.readouterr().out, repo, work_parent)
+
+
+def test_an_interrupt_before_the_release_of_a_saved_result_leaves_no_work_folder(
+    make_settings: Make,
+    codex: Any,
+    work_parent: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codex.behave(answer=ANSWER)
+    done = interrupt_at_the_release(monkeypatch, "before")
+
+    assert main(["7"], make_settings()) == 130
+
+    assert done == [True]  # The interrupt did happen.
+    assert list(work_parent.iterdir()) == []

@@ -63,6 +63,7 @@ else:
 from outside_review_codex import (
     ANSWER_FILE,
     MAX_EVENT_BYTES,
+    NotStarted,
     check_no_api_credential,
     check_no_global_instructions,
     check_subscription,
@@ -81,7 +82,7 @@ from outside_review_report import (
     failed_call,
     has_content,
     report,
-    say,
+    succeeded,
 )
 from outside_review_source import (
     PINNED_FILES,
@@ -99,7 +100,7 @@ from outside_review_source import (
 )
 from outside_review_store import (
     RunRecord,
-    check_result_places,
+    check_state_folder,
     create_record,
     encode_record,
     results_folder,
@@ -239,16 +240,18 @@ def recorded_review(
     answer: str | None = None
     verdict: str | None = None
     run = reserve_record(settings, pr)
-    unchecked = "the results folder was not checked, so do not commit files of this run"
-    call.files = f"{unchecked}, named {run.name}.*"
+    call.files = f"do not commit files of this run, named {run.name}.*"
     call.answer = answer_file
     try:
         answer = review(codex, work / "copy", work / "out", env, prompt, settings.timeout)
         verdict = judge_answer(answer, pr.head, marker)
         saved = run.save(completed(verdict), answer, work / "out", MAX_EVENT_BYTES)
-        say(f"result=completed verdict={verdict} findings={saved}")
-        call.release = True
+        succeeded(call, verdict, saved)
     except BaseException as error:
+        if call.saved:
+            raise
+        if isinstance(error, NotStarted):
+            call.started = False
         # NotRun means that the answer was refused.
         if isinstance(error, NotRun):
             call.release = True
@@ -290,7 +293,7 @@ def start(argv: list[str], settings: Settings, call: Call) -> int:
     confirm_owner(number, settings)
     check_no_api_credential(settings.environ)
     check_no_global_instructions(settings.environ)
-    check_result_places(settings.state, settings.root)
+    check_state_folder(settings.state, settings.root)
     source = Source(settings.root, settings.environ, settings.run)
     check_origin(source)
     # Resolved, because the sandbox rules name real paths.
@@ -304,7 +307,12 @@ def start(argv: list[str], settings: Settings, call: Call) -> int:
         # Reported before the cleanup, so that a cleanup that fails cannot replace it.
         code = report(error, call)
     finally:
-        code = clean_up(work, call.kept(), code)
+        try:
+            keep = call.kept()
+        except KeyboardInterrupt:
+            # Asked again, so that the folder is still cleaned. A further one can get past.
+            code, keep = 130, call.kept()
+        code = clean_up(work, keep, code)
     return code
 
 
