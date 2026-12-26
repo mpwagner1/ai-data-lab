@@ -508,17 +508,26 @@ def test_a_results_folder_that_cannot_be_made_refuses(
         settings.state.chmod(0o700)
 
 
+def identity_of(path: int | Path) -> str:
+    """What an open descriptor and a path to the same folder have in common."""
+    status = os.stat(path)
+    return f"{status.st_dev}:{status.st_ino}"
+
+
 def note_folder_changes(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
-    """Note every folder made and permission changed by this process from here on."""
+    """Note every folder made and permission changed by this process from here on.
+
+    An fchmod is given no path, so it is noted by the identity of what is open.
+    """
     seen: list[tuple[str, str]] = []
-    for name in ("mkdir", "chmod"):
+    for name in ("mkdir", "chmod", "fchmod"):
         real = getattr(os, name)
 
         def noting(
             path: Any, *args: Any, _name: str = name, _real: Any = real, **kwargs: Any
         ) -> None:
             _real(path, *args, **kwargs)
-            seen.append((_name, str(path)))
+            seen.append((_name, identity_of(path) if _name == "fchmod" else str(path)))
 
         monkeypatch.setattr(os, name, noting)
     return seen
