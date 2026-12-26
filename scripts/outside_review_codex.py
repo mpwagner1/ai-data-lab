@@ -85,6 +85,10 @@ SETTINGS = (
 )
 
 
+class NotStarted(NotRun):
+    """The codex program could not be started, so nothing was called."""
+
+
 def config_args() -> list[str]:
     """The one set of overrides given to both the proof and the review."""
     return [argument for setting in SETTINGS for argument in ("-c", setting)]
@@ -152,7 +156,7 @@ def run_bounded(
                 start_new_session=True,
             )
         except OSError as error:
-            raise NotRun(f"codex could not start: {type(error).__name__}") from None
+            raise NotStarted(f"codex could not start: {type(error).__name__}") from None
         try:
             process.communicate(stdin, timeout=timeout)
         except subprocess.TimeoutExpired:
