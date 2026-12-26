@@ -526,3 +526,10 @@
 | 2026-12-25 | #246 | drake | Sonnet | Fix round 2: failing tests dispatched, local only. |
 | 2026-12-25 | #246 | drake | Sonnet | Fix round 2: 28 failing test cases and 3 guards (859e41a), local only. |
 | 2026-12-25 | #246 | grayson | Sonnet | Fix round 2 dispatched: all remaining points together. |
+| 2026-12-25 | #246 | grayson | Sonnet | Fix round 2 pushed (583f517); 1778 tests pass, CI and CodeQL green. |
+| 2026-12-25 | #246 | damian | Sonnet | PR 247 at 583f517: PASS, 1 leftover. |
+| 2026-12-25 | #246 | red-hood | Sonnet | PR 247 at 583f517: PASS, agreed on the leftover, 1 more. |
+| 2026-12-25 | #246 | damian | Sonnet | Agreed on the last leftover; PASS stands. |
+| 2026-12-25 | #246 | owner | - | PR 247 merged; AB#139 closed. |
+| 2026-12-26 | #248 | owner | - | Plan 2026-12-25-outside-review-cleanup approved: points 10, 11 and 12 accepted as they are, one PR for everything. |
+| 2026-12-26 | #248 | grayson | Sonnet | Task 1 dispatched: move the reporting and cleanup code to its own module, local commit only. |
